@@ -122,6 +122,7 @@
   const DRAG_THRESHOLD = 4;
   const NODE_RETURN_SPEED = 720;
   const NODE_COUNTS = [8, 10, 12, 14, 16];
+  const DISCOVERY_HOTSPOT = Object.freeze({ x: 640, y: 145, radius: 22 });
   const DISPLAY_SCALE_OPTIONS = [1, 0.9, 0.8];
   const ACHIEVEMENTS = Object.freeze([
     {
@@ -154,6 +155,11 @@
       title: "Autoclave Champion",
       description: "Complete The Final Autoclave.",
     },
+    {
+      id: "reef-archivist",
+      title: "Reef Archivist",
+      description: "Discover all five campaign records.",
+    },
   ]);
   const LEVEL_ACHIEVEMENTS = Object.freeze({
     1: "reef-explorer",
@@ -163,6 +169,193 @@
     5: "autoclave-champion",
   });
   const ACHIEVEMENT_IDS = new Set(ACHIEVEMENTS.map(({ id }) => id));
+  const CAMPAIGN_STORY = Object.freeze([
+    {
+      id: 1,
+      introTitle: "A Signal in the Nursery",
+      intro:
+        "The nursery reef has gone quiet. A faint pulse still reaches the intake, but the autoclave cannot wake until the first safe route is restored.",
+      journal:
+        "The reef's first pulse returned through a simple relay path. The nursery is alive, and an old shell record hints that the silence began farther offshore.",
+      completion:
+        "The nursery lights return one by one. A stronger blue current answers from the reef's outer shelf.",
+      nextLead: "Follow the blue current into Charged Currents.",
+      discovery: {
+        id: "echo-shell",
+        title: "Echo Shell",
+        detail:
+          "A tiny shell holds the nursery's last recorded pulse. Its rhythm matches the newly restored intake.",
+        color: "#b8fff0",
+        glyph: "◈",
+      },
+      sideMissions: [
+        {
+          id: "echo-shell-1",
+          title: "Recover the Echo Shell",
+          description: "Find the glowing shell and log its nursery pulse.",
+          criterion: "discovery",
+          reward: 60,
+        },
+        {
+          id: "clean-route-1",
+          title: "Clean Current",
+          description: "Finish the sector without an invalid connection.",
+          criterion: "no-invalid",
+          reward: 80,
+        },
+      ],
+    },
+    {
+      id: 2,
+      introTitle: "The Blue Current",
+      intro:
+        "A charged stream crosses the reef shelf, but mismatched relays bleed its energy away. Trace the compatible cyan route and preserve a reserve for the depths.",
+      journal:
+        "The cyan route has been stabilized without exhausting the reserve. The current carries a repeating pressure warning from below.",
+      completion:
+        "The current settles into a steady band. A pressure warning now beats from the dark trench.",
+      nextLead: "Descend to the regulator at Pressure Depths.",
+      discovery: {
+        id: "current-prism",
+        title: "Current Prism",
+        detail:
+          "This prism refracts the charged stream into a clear cyan signature, confirming the safe route through the shelf.",
+        color: "#9bdcff",
+        glyph: "◇",
+      },
+      sideMissions: [
+        {
+          id: "current-prism-2",
+          title: "Recover the Current Prism",
+          description: "Find the prism that identifies the safe cyan current.",
+          criterion: "discovery",
+          reward: 60,
+        },
+        {
+          id: "reserve-keeper-2",
+          title: "Reserve Keeper",
+          description: "Finish with at least two charge units in reserve.",
+          criterion: "reserve-two",
+          reward: 100,
+        },
+      ],
+    },
+    {
+      id: 3,
+      introTitle: "A Warning Below",
+      intro:
+        "Pressure is rising around the deep regulator. Keep the chamber within its safe band and restore sterilization before the trench timer expires.",
+      journal:
+        "The regulator's pressure trace is stable again. Its final reading points toward a pair of gates driven by the same six-beat tide.",
+      completion:
+        "The deep regulator steadies. Two tide gates begin pulsing in sequence beyond the trench.",
+      nextLead: "Time your route through Tidal Barriers.",
+      discovery: {
+        id: "pressure-tablet",
+        title: "Pressure Tablet",
+        detail:
+          "A carved tablet records the regulator's safe pressure band and the trench's six-beat warning cycle.",
+        color: "#b8dfff",
+        glyph: "▣",
+      },
+      sideMissions: [
+        {
+          id: "pressure-tablet-3",
+          title: "Recover the Pressure Tablet",
+          description: "Find the tablet recording the trench warning cycle.",
+          criterion: "discovery",
+          reward: 60,
+        },
+        {
+          id: "swift-descent-3",
+          title: "Swift Descent",
+          description: "Complete the sector within 75% of its starting timer.",
+          criterion: "swift-clear",
+          reward: 120,
+        },
+      ],
+    },
+    {
+      id: 4,
+      introTitle: "Between the Tides",
+      intro:
+        "The reef's barriers open in a repeating rhythm. Build the route only when the gates are clear, then carry the signal toward the final chamber.",
+      journal:
+        "Both tidal gates now answer the same rhythm. Their combined signal has exposed one last autoclave, where charge, pressure, and timing converge.",
+      completion:
+        "The tide gates open together for the first time in years. A final signal rises from the autoclave chamber.",
+      nextLead: "Prepare for the combined systems in The Final Autoclave.",
+      discovery: {
+        id: "tide-compass",
+        title: "Tide Compass",
+        detail:
+          "Its paired markers align with the upper and lower gate cycle, revealing the safe moment to route the current.",
+        color: "#a1fff1",
+        glyph: "✧",
+      },
+      sideMissions: [
+        {
+          id: "tide-compass-4",
+          title: "Recover the Tide Compass",
+          description: "Find the compass that tracks both gate rhythms.",
+          criterion: "discovery",
+          reward: 60,
+        },
+        {
+          id: "precise-network-4",
+          title: "Precise Network",
+          description: "Finish using exactly the required number of connections.",
+          criterion: "exact-connections",
+          reward: 140,
+        },
+      ],
+    },
+    {
+      id: 5,
+      introTitle: "The Reef's Last Light",
+      intro:
+        "The final autoclave combines every system restored so far. Route compatible charge through the pressure controls and wait for the gates to align.",
+      journal:
+        "The final chamber is stable. The five records describe one continuous reef network: each restored sector carried its signal forward and helped the next one wake.",
+      completion:
+        "The final autoclave ignites. Charge, pressure, and tide fall into balance, and light travels through the entire reef.",
+      nextLead: "",
+      finalConclusion:
+        "The restored signals form one continuous network. The five sectors were never separate: each carried power forward and helped the next wake. The autoclave is stable, and the reef's living current can flow freely again.",
+      discovery: {
+        id: "reef-heart",
+        title: "Reef Heart",
+        detail:
+          "A living crystal carries a trace from every restored sector. The whole reef now beats in one continuous rhythm.",
+        color: "#e5c4ff",
+        glyph: "✦",
+      },
+      sideMissions: [
+        {
+          id: "reef-heart-5",
+          title: "Record the Reef Heart",
+          description: "Find the living crystal in the final chamber.",
+          criterion: "discovery",
+          reward: 60,
+        },
+        {
+          id: "pristine-finale-5",
+          title: "Pristine Finale",
+          description: "Finish the final sector without an invalid connection.",
+          criterion: "no-invalid",
+          reward: 180,
+        },
+      ],
+    },
+  ]);
+  const DISCOVERY_IDS = new Set(
+    CAMPAIGN_STORY.map(({ discovery }) => discovery.id),
+  );
+  const SIDE_MISSION_IDS = new Set(
+    CAMPAIGN_STORY.flatMap(({ sideMissions }) =>
+      sideMissions.map(({ id }) => id),
+    ),
+  );
   const CHARGE_PALETTE = Object.freeze({
     CYAN: { color: "#53f5ff" },
     PURPLE: { color: "#c27bff" },
@@ -242,6 +435,7 @@
     DAILY_COMPLETE: "DAILY_COMPLETE",
     GAME_OVER: "GAME_OVER",
     FINAL_VICTORY: "FINAL_VICTORY",
+    STORY_INTRO: "STORY_INTRO",
     SETTINGS: "SETTINGS",
     CREDITS: "CREDITS",
     PROGRESS: "PROGRESS",
@@ -293,6 +487,8 @@
     statistics: null,
     dailyChallengeCompletions: 0,
     dailyChallenge: null,
+    discoveredObjects: [],
+    completedSideMissions: [],
     soundEnabled: true,
     musicEnabled: true,
     masterVolume: 0.7,
@@ -342,6 +538,8 @@
       ? window.matchMedia("(prefers-reduced-motion: reduce)")
       : null;
   let audioUnavailableWarningShown = false;
+  let pendingStoryLevelId = null;
+  let storyOriginScreen = SCREEN_STATES.MAIN_MENU;
 
   function initGame() {
     if (frameLoopStarted) {
@@ -375,6 +573,8 @@
       gameState.dailyChallengeCompletions =
         savedData.dailyChallengeCompletions;
       gameState.dailyChallenge = savedData.dailyChallenge;
+      gameState.discoveredObjects = savedData.discoveredObjects;
+      gameState.completedSideMissions = savedData.completedSideMissions;
       applyDisplayScale();
       bestScore = savedData.bestScore;
       particles = createParticles();
@@ -1020,6 +1220,8 @@
       statistics: createEmptyStatistics(),
       dailyChallengeCompletions: 0,
       dailyChallenge: createDailyChallengeRecord(today),
+      discoveredObjects: [],
+      completedSideMissions: [],
     };
 
     try {
@@ -1068,6 +1270,25 @@
         saved.dailyChallenge,
         today,
       );
+      const discoveredObjects = [
+        ...new Set(
+          Array.isArray(saved.discoveredObjects)
+            ? saved.discoveredObjects.filter((id) => DISCOVERY_IDS.has(id))
+            : [],
+        ),
+      ];
+      const completedSideMissions = [
+        ...new Set(
+          Array.isArray(saved.completedSideMissions)
+            ? saved.completedSideMissions.filter((id) =>
+                SIDE_MISSION_IDS.has(id),
+              )
+            : [],
+        ),
+      ];
+      if (discoveredObjects.length === DISCOVERY_IDS.size) {
+        achievements.add("reef-archivist");
+      }
 
       return {
         unlockedLevels: unlockedLevels.sort((a, b) => a - b),
@@ -1104,6 +1325,8 @@
             ? saved.dailyChallengeCompletions
             : 0,
         dailyChallenge,
+        discoveredObjects,
+        completedSideMissions,
       };
     } catch (error) {
       console.warn("Unable to load saved game data; using defaults.", error);
@@ -1130,6 +1353,8 @@
           dailyChallengeCompletions:
             gameState.dailyChallengeCompletions,
           dailyChallenge: gameState.dailyChallenge,
+          discoveredObjects: gameState.discoveredObjects,
+          completedSideMissions: gameState.completedSideMissions,
         }),
       );
     } catch (error) {
@@ -1379,7 +1604,274 @@
       return false;
     }
 
+    if (
+      gameState.activeMode === "CAMPAIGN" &&
+      !gameState.currentAttemptRecorded &&
+      [SCREEN_STATES.PLAYING, SCREEN_STATES.PAUSED].includes(
+        gameState.currentScreen,
+      )
+    ) {
+      recordCampaignFailure();
+    }
+
+    storyOriginScreen =
+      gameState.currentScreen === SCREEN_STATES.LEVEL_SELECT
+        ? SCREEN_STATES.LEVEL_SELECT
+        : SCREEN_STATES.MAIN_MENU;
+    pendingStoryLevelId = levelId;
+    gameState.currentLevel = levelId;
+    gameState.activeMode = "CAMPAIGN";
+    gameState.currentScreen = SCREEN_STATES.STORY_INTRO;
+    gameState.isRunning = false;
+    gameState.isPaused = false;
+    gameState.gameOver = false;
+    gameState.isVictory = false;
+    window.reefHud?.update();
+    return true;
+  }
+
+  function continueStory() {
+    if (
+      gameState.currentScreen !== SCREEN_STATES.STORY_INTRO ||
+      pendingStoryLevelId === null ||
+      !gameState.unlockedLevels.includes(pendingStoryLevelId)
+    ) {
+      return false;
+    }
+
+    const levelId = pendingStoryLevelId;
+    pendingStoryLevelId = null;
     return loadLevel(levelId);
+  }
+
+  function cancelStoryIntro() {
+    if (gameState.currentScreen !== SCREEN_STATES.STORY_INTRO) {
+      return false;
+    }
+
+    pendingStoryLevelId = null;
+    return showScreen(storyOriginScreen);
+  }
+
+  function getStoryBriefing(levelId = gameState.currentLevel) {
+    const story = CAMPAIGN_STORY.find((entry) => entry.id === levelId);
+    const level = LEVEL_CONFIGS.find((entry) => entry.id === levelId);
+    if (!story || !level) {
+      return null;
+    }
+
+    const unlocked = gameState.unlockedLevels.includes(levelId);
+    const completed = gameState.completedLevels.includes(levelId);
+    const isCurrent =
+      gameState.currentLevel === levelId && gameState.activeMode === "CAMPAIGN";
+    const discoveryFound = gameState.discoveredObjects.includes(
+      story.discovery.id,
+    );
+    return {
+      id: levelId,
+      name: level.name,
+      title: unlocked ? story.introTitle : `SEALED RECORD // SECTOR ${levelId}`,
+      intro: unlocked
+        ? story.intro
+        : "Complete the previous sector to access this story record.",
+      journalEntry: unlocked
+        ? completed
+          ? story.journal
+          : story.intro
+        : "This story record is sealed.",
+      completion: completed ? story.completion : "",
+      nextLead: completed ? story.nextLead : "",
+      finalConclusion:
+        completed && levelId === LEVEL_CONFIGS.length
+          ? story.finalConclusion
+          : "",
+      unlocked,
+      completed,
+      mainMission: {
+        title: unlocked ? `Restore ${level.name}` : "Sealed main mission",
+        description: unlocked
+          ? level.objective
+          : "Complete the previous sector to reveal this mission.",
+        status: completed
+          ? "COMPLETED"
+          : !unlocked
+            ? "LOCKED"
+            : isCurrent
+              ? "IN PROGRESS"
+              : "AVAILABLE",
+      },
+      sideMissions: story.sideMissions.map((mission) => {
+        const missionCompleted = gameState.completedSideMissions.includes(
+          mission.id,
+        );
+        const conditionMet =
+          isCurrent &&
+          (mission.criterion === "discovery" ||
+            [
+              SCREEN_STATES.PLAYING,
+              SCREEN_STATES.PAUSED,
+              SCREEN_STATES.LEVEL_COMPLETE,
+              SCREEN_STATES.FINAL_VICTORY,
+            ].includes(gameState.currentScreen)) &&
+          isSideMissionConditionMet(levelId, mission);
+        return {
+          id: mission.id,
+          title: unlocked ? mission.title : "Sealed side mission",
+          description: unlocked
+            ? mission.description
+            : "Complete the previous sector to reveal this optional mission.",
+          reward: unlocked ? mission.reward : 0,
+          completed: unlocked && missionCompleted,
+          status: missionCompleted
+            ? unlocked
+              ? "COMPLETED"
+              : "LOCKED"
+            : !unlocked
+              ? "LOCKED"
+              : conditionMet
+                ? "OBJECTIVE MET · CLEAR TO CLAIM"
+                : "IN PROGRESS",
+        };
+      }),
+      discovery: {
+        id: story.discovery.id,
+        title: unlocked
+          ? discoveryFound
+            ? story.discovery.title
+            : "Uncatalogued Signal"
+          : "Sealed Signal",
+        detail: unlocked
+          ? discoveryFound
+            ? story.discovery.detail
+            : "A faint bioluminescent marker is hidden in this sector. Find it during an active campaign dive."
+          : "Complete the previous sector to access this discovery record.",
+        found: discoveryFound,
+        unlocked,
+      },
+    };
+  }
+
+  function getCampaignJournal() {
+    return CAMPAIGN_STORY.map(({ id }) => getStoryBriefing(id));
+  }
+
+  function getCampaignSummary() {
+    const bestStars = LEVEL_CONFIGS.reduce(
+      (total, level) =>
+        total +
+        (gameState.statistics.bestPerformanceByLevel[level.id]?.stars || 0),
+      0,
+    );
+    const bestPerformanceByLevel = LEVEL_CONFIGS.map((level) => {
+      const performance =
+        gameState.statistics.bestPerformanceByLevel[level.id] || null;
+      return {
+        levelId: level.id,
+        name: level.name,
+        stars: performance?.stars || 0,
+        score: performance?.score || 0,
+        elapsedTime: performance?.elapsedTime || 0,
+      };
+    });
+    return {
+      levelsCompleted: gameState.completedLevels.length,
+      mainMissionsCompleted: gameState.completedLevels.length,
+      sideMissionsCompleted: gameState.completedSideMissions.length,
+      totalMissionsCompleted:
+        gameState.completedLevels.length +
+        gameState.completedSideMissions.length,
+      discoveriesFound: gameState.discoveredObjects.length,
+      totalDiscoveries: DISCOVERY_IDS.size,
+      bestStars,
+      totalBestStars: LEVEL_CONFIGS.length * 3,
+      bestScore,
+      bestPerformanceByLevel,
+      achievements: gameState.achievements.length,
+    };
+  }
+
+  function collectCurrentDiscovery() {
+    const story = CAMPAIGN_STORY[gameState.currentLevel - 1];
+    if (
+      gameState.currentScreen !== SCREEN_STATES.PLAYING ||
+      !gameState.isRunning ||
+      gameState.activeMode !== "CAMPAIGN" ||
+      !story ||
+      gameState.discoveredObjects.includes(story.discovery.id)
+    ) {
+      return false;
+    }
+
+    gameState.discoveredObjects.push(story.discovery.id);
+    environmentPulse = 1;
+    emitEffectParticles(
+      640,
+      145,
+      22,
+      story.discovery.color,
+      52,
+    );
+    saveGameData();
+    window.reefHud?.notify(
+      "discovery-found",
+      `Discovery logged: ${story.discovery.title}. Read its entry in the field journal.`,
+      4200,
+    );
+    if (gameState.discoveredObjects.length === DISCOVERY_IDS.size) {
+      awardAchievement("reef-archivist");
+    }
+    window.reefHud?.update();
+    return true;
+  }
+
+  function isSideMissionConditionMet(levelId, mission) {
+    const level = LEVEL_CONFIGS.find((entry) => entry.id === levelId);
+    if (!level) {
+      return false;
+    }
+
+    switch (mission.criterion) {
+      case "discovery":
+        return gameState.discoveredObjects.includes(
+          CAMPAIGN_STORY[levelId - 1].discovery.id,
+        );
+      case "no-invalid":
+        return gameState.invalidConnectionsThisLevel === 0;
+      case "reserve-two":
+        return gameState.chargeReserve !== null && gameState.chargeReserve >= 2;
+      case "swift-clear":
+        return (
+          gameState.initialTimer > 0 &&
+          gameState.levelElapsedTime <= gameState.initialTimer * 0.75
+        );
+      case "exact-connections":
+        return (
+          gameState.activeConnections ===
+          level.completionRequirements.requiredConnections
+        );
+      default:
+        return false;
+    }
+  }
+
+  function completeSideMissions(level) {
+    const story = CAMPAIGN_STORY[level.id - 1];
+    let rewardTotal = 0;
+    const completedTitles = [];
+    for (const mission of story.sideMissions) {
+      if (
+        gameState.completedSideMissions.includes(mission.id) ||
+        !isSideMissionConditionMet(level.id, mission)
+      ) {
+        continue;
+      }
+
+      gameState.completedSideMissions.push(mission.id);
+      rewardTotal += mission.reward;
+      completedTitles.push(mission.title);
+    }
+    gameState.score += rewardTotal;
+    return { rewardTotal, completedTitles };
   }
 
   function getAdaptiveSupportTier(levelId) {
@@ -2231,6 +2723,9 @@
     gameState.currentAttemptRecorded = false;
     gameState.unlockedLevels = [firstLevel.id];
     gameState.completedLevels = [];
+    gameState.discoveredObjects = [];
+    gameState.completedSideMissions = [];
+    pendingStoryLevelId = null;
     gameState.achievements = [];
     gameState.statistics = createEmptyStatistics();
     gameState.score = 0;
@@ -2365,6 +2860,14 @@
       return true;
     }
 
+    const missionRewards = completeSideMissions(level);
+    if (missionRewards.rewardTotal > 0) {
+      window.reefHud?.notify(
+        "mission-reward",
+        `Optional mission complete: ${missionRewards.completedTitles.join(", ")} (+${missionRewards.rewardTotal} score).`,
+        4600,
+      );
+    }
     awardAchievement(LEVEL_ACHIEVEMENTS[gameState.currentLevel]);
     recordCampaignCompletion(level, gameState.earnedStars);
     if (!gameState.completedLevels.includes(gameState.currentLevel)) {
@@ -3236,6 +3739,14 @@
       return;
     }
 
+    if (event.key === "e" || event.key === "E") {
+      if (collectCurrentDiscovery()) {
+        event.preventDefault();
+        announceKeyboardStatus("Discovery logged in the reef journal.");
+      }
+      return;
+    }
+
     if (event.key === "h" || event.key === "H") {
       event.preventDefault();
       requestHint();
@@ -3321,6 +3832,26 @@
     return null;
   }
 
+  function isDiscoveryAtPosition(position) {
+    const story = CAMPAIGN_STORY[gameState.currentLevel - 1];
+    if (
+      gameState.activeMode !== "CAMPAIGN" ||
+      gameState.currentScreen !== SCREEN_STATES.PLAYING ||
+      !gameState.isRunning ||
+      !story ||
+      gameState.discoveredObjects.includes(story.discovery.id)
+    ) {
+      return false;
+    }
+
+    return (
+      Math.hypot(
+        position.x - DISCOVERY_HOTSPOT.x,
+        position.y - DISCOVERY_HOTSPOT.y,
+      ) <= DISCOVERY_HOTSPOT.radius
+    );
+  }
+
   function handleNodePointerDown(event) {
     if (
       dragSession ||
@@ -3340,6 +3871,11 @@
     }
 
     const node = findNodeAtPosition(position);
+    if (!node && isDiscoveryAtPosition(position)) {
+      collectCurrentDiscovery();
+      event.preventDefault();
+      return;
+    }
     dragSession = {
       pointerId: event.pointerId,
       node,
@@ -3758,8 +4294,9 @@
     }
 
     const node = position ? findNodeAtPosition(position) : null;
+    const discoveryHovered = position && isDiscoveryAtPosition(position);
     hoveredNodeId = node ? node.id : null;
-    canvas.style.cursor = node ? "pointer" : "default";
+    canvas.style.cursor = node || discoveryHovered ? "pointer" : "default";
   }
 
   function clearNodeHover() {
@@ -3782,6 +4319,7 @@
     drawCoralFormations(theme);
     drawParticles(theme);
     drawBubbles(theme);
+    drawDiscoveryObject();
     if (
       gameState.currentScreen === SCREEN_STATES.PLAYING ||
       gameState.currentScreen === SCREEN_STATES.PAUSED
@@ -3805,6 +4343,48 @@
     for (const rail of currentRails) {
       drawRail(rail);
     }
+  }
+
+  function drawDiscoveryObject() {
+    const story = CAMPAIGN_STORY[gameState.currentLevel - 1];
+    if (
+      gameState.activeMode !== "CAMPAIGN" ||
+      ![SCREEN_STATES.PLAYING, SCREEN_STATES.PAUSED].includes(
+        gameState.currentScreen,
+      ) ||
+      !story ||
+      gameState.discoveredObjects.includes(story.discovery.id)
+    ) {
+      return;
+    }
+
+    const motion = reducedMotionPreference?.matches
+      ? 0
+      : Math.sin(visualTime * 2.4) * 2.5;
+    const { x, y } = DISCOVERY_HOTSPOT;
+    context.save();
+    context.globalAlpha = 0.78;
+    context.shadowColor = story.discovery.color;
+    context.shadowBlur = 16;
+    context.strokeStyle = story.discovery.color;
+    context.lineWidth = 1.5;
+    context.beginPath();
+    context.arc(x, y, 15 + motion, 0, Math.PI * 2);
+    context.stroke();
+    context.fillStyle = "rgba(3, 25, 46, 0.88)";
+    context.beginPath();
+    context.arc(x, y, 10, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = "#edffff";
+    context.font = "700 13px Arial, Helvetica, sans-serif";
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    context.fillText(story.discovery.glyph, x, y);
+    context.shadowBlur = 0;
+    context.fillStyle = "#d7fbff";
+    context.font = "700 8px Arial, Helvetica, sans-serif";
+    context.fillText("DISCOVER · E", x, y + 28);
+    context.restore();
   }
 
   function drawTidalBarriers() {
@@ -4909,6 +5489,12 @@
     achievements: ACHIEVEMENTS,
     initGame,
     startLevel,
+    continueStory,
+    cancelStoryIntro,
+    getStoryBriefing,
+    getCampaignJournal,
+    getCampaignSummary,
+    discoverCurrentObject: collectCurrentDiscovery,
     startDailyChallenge,
     loadLevel,
     update,

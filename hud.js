@@ -22,6 +22,21 @@
     settingsScreen: document.getElementById("settingsScreen"),
     progressScreen: document.getElementById("progressScreen"),
     creditsScreen: document.getElementById("creditsScreen"),
+    storyIntroScreen: document.getElementById("storyIntroScreen"),
+    storyLevelLabel: document.getElementById("storyLevelLabel"),
+    storyIntroTitle: document.getElementById("storyIntroTitle"),
+    storyIntroText: document.getElementById("storyIntroText"),
+    storyMainMissionTitle: document.getElementById("storyMainMissionTitle"),
+    storyMainMissionDescription: document.getElementById(
+      "storyMainMissionDescription",
+    ),
+    storyMainMissionStatus: document.getElementById(
+      "storyMainMissionStatus",
+    ),
+    storySideMissionList: document.getElementById("storySideMissionList"),
+    journalDialog: document.getElementById("discoveryJournalDialog"),
+    journalCampaignSummary: document.getElementById("journalCampaignSummary"),
+    journalEntries: document.getElementById("journalEntries"),
     completedLevelCount: document.getElementById("completedLevelCount"),
     highestUnlockedLevel: document.getElementById("highestUnlockedLevel"),
     progressBestScore: document.getElementById("progressBestScore"),
@@ -112,6 +127,22 @@
     resultKicker: document.getElementById("missionResultKicker"),
     resultTitle: document.getElementById("missionResultTitle"),
     resultMessage: document.getElementById("missionResultMessage"),
+    resultStoryTransition: document.getElementById(
+      "missionStoryTransition",
+    ),
+    resultStoryTransitionText: document.getElementById(
+      "missionStoryTransitionText",
+    ),
+    resultSideMissionSummary: document.getElementById(
+      "missionSideMissionSummary",
+    ),
+    campaignFinalSummary: document.getElementById("campaignFinalSummary"),
+    campaignFinalSummaryText: document.getElementById(
+      "campaignFinalSummaryText",
+    ),
+    campaignBestPerformance: document.getElementById(
+      "campaignBestPerformance",
+    ),
     resultCompletionStatus: document.getElementById("missionCompletionStatus"),
     resultCompletionLevels: document.querySelectorAll(
       "#missionCompletionStatus [data-completion-level]",
@@ -121,6 +152,7 @@
     missionStars: document.getElementById("missionStars"),
     missionStarCount: document.getElementById("missionStarCount"),
     resultPrimary: document.getElementById("missionResultPrimary"),
+    resultReplay: document.getElementById("missionResultReplay"),
     notifications: document.getElementById("gameNotifications"),
   };
 
@@ -142,6 +174,8 @@
     "achievement-unlocked": "Achievement unlocked.",
     "adaptive-support": "Adaptive support applied between dives.",
     "near-completion": "The reef network is nearly stable.",
+    "discovery-found": "A reef discovery has been logged.",
+    "mission-reward": "Optional mission reward earned.",
   };
   const notificationTimeouts = new WeakMap();
   let lastScreen = game.state.currentScreen;
@@ -153,6 +187,7 @@
   let achievementSignature = "";
   let progressDashboardSignature = "";
   let dailyPresentationSignature = "";
+  let journalResumesDive = false;
   let previousMenuScreen = game.screens.MAIN_MENU;
 
   function setText(element, value) {
@@ -880,7 +915,9 @@
       String(state.soundEnabled),
     );
     setText(elements.soundButton, state.soundEnabled ? "SOUND ON" : "SOUND OFF");
-    elements.pauseOverlay.hidden = state.currentScreen !== game.screens.PAUSED;
+    elements.pauseOverlay.hidden =
+      state.currentScreen !== game.screens.PAUSED ||
+      elements.journalDialog.open;
     const level = getCurrentLevel();
     setText(
       elements.pauseLevelInfo,
@@ -913,6 +950,168 @@
     }
   }
 
+  function updateStoryIntro() {
+    const story = game.getStoryBriefing(game.state.currentLevel);
+    if (!story) {
+      return;
+    }
+
+    setText(
+      elements.storyLevelLabel,
+      `SECTOR ${String(story.id).padStart(2, "0")} // FIELD BRIEFING`,
+    );
+    setText(elements.storyIntroTitle, story.title);
+    setText(elements.storyIntroText, story.intro);
+    setText(elements.storyMainMissionTitle, story.mainMission.title);
+    setText(
+      elements.storyMainMissionDescription,
+      story.mainMission.description,
+    );
+    setText(elements.storyMainMissionStatus, story.mainMission.status);
+    elements.storyMainMissionStatus.dataset.status =
+      story.mainMission.status.toLowerCase().replaceAll(" ", "-");
+    const missions = document.createDocumentFragment();
+    for (const mission of story.sideMissions) {
+      const item = document.createElement("li");
+      item.className = "mission-preview-item";
+      const copy = document.createElement("span");
+      copy.className = "mission-preview-copy";
+      const title = document.createElement("strong");
+      title.textContent = mission.title;
+      const description = document.createElement("span");
+      description.textContent = mission.description;
+      copy.append(title, description);
+      const reward = document.createElement("span");
+      reward.className = "mission-preview-reward";
+      reward.textContent = `+${mission.reward} SCORE`;
+      item.append(copy, reward);
+      missions.append(item);
+    }
+    elements.storySideMissionList.replaceChildren(missions);
+  }
+
+  function createJournalMission(title, description, status) {
+    const item = document.createElement("li");
+    item.className = "journal-mission";
+    item.dataset.status = status.toLowerCase().replaceAll(" ", "-");
+    const copy = document.createElement("span");
+    copy.className = "journal-mission-copy";
+    const missionTitle = document.createElement("strong");
+    missionTitle.textContent = title;
+    const missionDescription = document.createElement("span");
+    missionDescription.textContent = description;
+    copy.append(missionTitle, missionDescription);
+    const state = document.createElement("span");
+    state.className = "mission-state";
+    state.textContent = status;
+    item.append(copy, state);
+    return item;
+  }
+
+  function renderJournalEntry(entry) {
+    const article = document.createElement("article");
+    article.className = "journal-entry";
+    article.dataset.locked = String(!entry.unlocked);
+
+    const header = document.createElement("header");
+    header.className = "journal-entry-header";
+    const sector = document.createElement("span");
+    sector.className = "screen-eyebrow";
+    sector.textContent = `SECTOR ${String(entry.id).padStart(2, "0")}`;
+    const completion = document.createElement("span");
+    completion.className = "journal-entry-status";
+    completion.textContent = entry.completed
+      ? "RESTORED"
+      : entry.unlocked
+        ? "SIGNAL OPEN"
+        : "SEALED";
+    header.append(sector, completion);
+    const title = document.createElement("h3");
+    title.textContent = entry.title;
+    const story = document.createElement("p");
+    story.className = "journal-story-text";
+    story.textContent = entry.journalEntry;
+    article.append(header, title, story);
+
+    if (entry.completion) {
+      const completionNote = document.createElement("p");
+      completionNote.className = "journal-completion-note";
+      completionNote.textContent = entry.completion;
+      article.append(completionNote);
+    }
+
+    const missionHeading = document.createElement("h4");
+    missionHeading.textContent = "MISSIONS";
+    const missions = document.createElement("ul");
+    missions.className = "journal-mission-list";
+    missions.append(
+      createJournalMission(
+        entry.mainMission.title,
+        entry.mainMission.description,
+        entry.mainMission.status,
+      ),
+    );
+    for (const mission of entry.sideMissions) {
+      missions.append(
+        createJournalMission(
+          mission.title,
+          `${mission.description} Reward: +${mission.reward} score.`,
+          mission.status,
+        ),
+      );
+    }
+
+    const discovery = document.createElement("div");
+    discovery.className = "journal-discovery";
+    discovery.dataset.found = String(entry.discovery.found);
+    const discoveryHeading = document.createElement("strong");
+    discoveryHeading.textContent = entry.discovery.found
+      ? `DISCOVERY LOGGED · ${entry.discovery.title}`
+      : entry.unlocked
+        ? "UNDISCOVERED SIGNAL"
+        : "DISCOVERY SEALED";
+    const discoveryDetail = document.createElement("p");
+    discoveryDetail.textContent = entry.discovery.detail;
+    discovery.append(discoveryHeading, discoveryDetail);
+    article.append(missionHeading, missions, discovery);
+    return article;
+  }
+
+  function updateJournal() {
+    const summary = game.getCampaignSummary();
+    setText(
+      elements.journalCampaignSummary,
+      `${summary.levelsCompleted}/5 sectors restored · ${summary.totalMissionsCompleted} missions complete · ${summary.discoveriesFound}/${summary.totalDiscoveries} records found · ${summary.bestStars}/${summary.totalBestStars} best stars`,
+    );
+    const entries = game.getCampaignJournal().map(renderJournalEntry);
+    elements.journalEntries.replaceChildren(...entries);
+  }
+
+  function openJournal() {
+    if (elements.journalDialog.open) {
+      return;
+    }
+
+    journalResumesDive =
+      game.state.currentScreen === game.screens.PLAYING && game.pauseGame();
+    updateJournal();
+    elements.journalDialog.showModal();
+  }
+
+  function closeJournal() {
+    if (!elements.journalDialog.open) {
+      return;
+    }
+
+    const shouldResume = journalResumesDive;
+    journalResumesDive = false;
+    elements.journalDialog.close();
+    if (shouldResume && game.state.currentScreen === game.screens.PAUSED) {
+      game.resumeGame();
+    }
+    update();
+  }
+
   function updateScreens() {
     const screen = game.state.currentScreen;
     const gameScreens = [
@@ -926,6 +1125,7 @@
 
     elements.gameplayHud.hidden = !gameScreens.includes(screen);
     elements.mainMenuScreen.hidden = screen !== game.screens.MAIN_MENU;
+    elements.storyIntroScreen.hidden = screen !== game.screens.STORY_INTRO;
     elements.levelSelectScreen.hidden = screen !== game.screens.LEVEL_SELECT;
     elements.dailyChallengeScreen.hidden =
       screen !== game.screens.DAILY_CHALLENGE;
@@ -944,6 +1144,9 @@
     const visible = isComplete || isDailyComplete || isGameOver || isVictory;
     const level = getCurrentLevel();
     elements.resultOverlay.hidden = !visible;
+    elements.resultStoryTransition.hidden = !(isComplete || isVictory);
+    elements.campaignFinalSummary.hidden = !isVictory;
+    elements.resultReplay.hidden = !(isComplete || isVictory);
     const allLevelsCompleted =
       isVictory &&
       game.levels.every((candidate) =>
@@ -979,6 +1182,40 @@
       return;
     }
 
+    const story = game.getStoryBriefing(level.id);
+    if (isComplete || isVictory) {
+      setText(
+        elements.resultStoryTransitionText,
+        isVictory
+          ? story.finalConclusion
+          : `${story.completion} ${story.nextLead ? `Next signal: ${story.nextLead}` : ""}`.trim(),
+      );
+      const completedSideMissions = story.sideMissions.filter(
+        (mission) => mission.completed,
+      );
+      setText(
+        elements.resultSideMissionSummary,
+        `${completedSideMissions.length}/${story.sideMissions.length} optional missions completed in this sector.`,
+      );
+    }
+    if (isVictory) {
+      const summary = game.getCampaignSummary();
+      setText(
+        elements.campaignFinalSummaryText,
+        `${summary.mainMissionsCompleted}/5 main missions · ${summary.sideMissionsCompleted}/10 optional missions · ${summary.discoveriesFound}/${summary.totalDiscoveries} discoveries · ${summary.bestStars}/${summary.totalBestStars} best stars · best dive score ${summary.bestScore} · ${summary.achievements} achievements`,
+      );
+      elements.campaignBestPerformance.replaceChildren(
+        ...summary.bestPerformanceByLevel.map((performance) => {
+          const item = document.createElement("li");
+          const result = performance.stars
+            ? `${performance.stars} ${performance.stars === 1 ? "star" : "stars"} · ${performance.score} pts · ${formatTime(performance.elapsedTime)}`
+            : "No record";
+          item.textContent = `${String(performance.levelId).padStart(2, "0")} · ${performance.name}: ${result}`;
+          return item;
+        }),
+      );
+    }
+
     elements.resultOverlay.dataset.result = isVictory
       ? "victory"
       : isGameOver
@@ -1008,7 +1245,7 @@
     setText(
       elements.resultMessage,
       isVictory
-        ? "All five sectors are restored. The reef network is stable."
+        ? "All five sectors are restored. The reef network is stable, and the story reaches its conclusion."
         : isDailyComplete
           ? game.state.activeChallengeResult?.completed
             ? `Today's seeded challenge is complete. ${game.state.activeChallengeResult.rewardAwarded ? `Bonus objective complete: ${game.state.activeChallengeResult.title} (+${game.state.activeChallengeResult.reward} points).` : "The bonus objective was already claimed today."} Campaign unlocks remain unchanged.`
@@ -1027,12 +1264,16 @@
       isComplete
         ? "NEXT SECTOR"
         : isVictory
-          ? "REPLAY FINAL SECTOR"
+          ? "RESTART GAME"
           : isDailyComplete
             ? "REPLAY DAILY DIVE"
             : isGameOver && game.state.activeMode === "DAILY"
               ? "RETRY DAILY DIVE"
               : "RETRY SECTOR",
+    );
+    setText(
+      elements.resultReplay,
+      isVictory ? "REPLAY FINAL SECTOR" : "REPLAY SECTOR",
     );
   }
 
@@ -1135,8 +1376,21 @@
       case "open-progress":
         navigateTo(game.screens.PROGRESS);
         break;
+      case "open-journal":
+        openJournal();
+        break;
       case "open-credits":
         navigateTo(game.screens.CREDITS);
+        break;
+      case "begin-story":
+      case "skip-story":
+        game.continueStory();
+        break;
+      case "cancel-story":
+        game.cancelStoryIntro();
+        break;
+      case "close-journal":
+        closeJournal();
         break;
       case "back":
         navigateBack();
@@ -1155,6 +1409,10 @@
           game.startDailyChallenge();
         } else if (game.state.currentScreen === game.screens.LEVEL_COMPLETE) {
           game.startLevel(game.state.currentLevel + 1);
+        } else if (game.state.currentScreen === game.screens.FINAL_VICTORY) {
+          game.startLevel(1);
+        } else if (game.state.currentScreen === game.screens.GAME_OVER) {
+          game.resetLevel();
         } else {
           game.startLevel(game.state.currentLevel);
         }
@@ -1169,8 +1427,19 @@
           game.state.activeMode === "DAILY"
         ) {
           game.startDailyChallenge();
+        } else if (game.state.currentScreen === game.screens.GAME_OVER) {
+          game.resetLevel();
+        } else if (game.state.currentScreen === game.screens.FINAL_VICTORY) {
+          game.startLevel(1);
         } else {
           game.startLevel(game.state.currentLevel);
+        }
+        break;
+      case "replay-result":
+        if (game.state.activeMode === "DAILY") {
+          game.startDailyChallenge();
+        } else {
+          game.resetLevel();
         }
         break;
       case "resume-game":
@@ -1239,6 +1508,14 @@
       game.playAudioCue("ui");
       handleAction(button.dataset.action, button);
     }
+  });
+
+  elements.journalDialog.addEventListener("close", () => {
+    if (journalResumesDive && game.state.currentScreen === game.screens.PAUSED) {
+      game.resumeGame();
+    }
+    journalResumesDive = false;
+    update();
   });
 
   elements.levelCards.addEventListener("click", (event) => {
@@ -1332,6 +1609,7 @@
     updateScreenNotifications();
     updateLevelCards();
     updateProgressDashboard();
+    updateStoryIntro();
     updateScreens();
   }
 

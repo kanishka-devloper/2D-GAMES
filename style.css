@@ -130,7 +130,7 @@ input:focus-visible,
   overflow: hidden;
   color: #d7fbff;
   font-size: clamp(10px, 1vw, 14px);
-  pointer-events: auto;
+  pointer-events: none;
 }
 
 .hud-panel {
@@ -922,6 +922,8 @@ input:focus-visible,
 
 .mission-result-card {
   width: min(460px, 78%);
+  max-height: calc(100% - 24px);
+  overflow-y: auto;
   display: grid;
   justify-items: center;
   gap: 10px;
@@ -986,6 +988,55 @@ input:focus-visible,
   color: #91b9c3;
   font-size: 12px;
   line-height: 1.5;
+}
+
+.mission-story-transition {
+  width: 100%;
+  padding: 9px 11px;
+  border: 1px solid rgba(98, 219, 211, 0.23);
+  border-radius: 8px;
+  background: rgba(5, 37, 53, 0.58);
+  text-align: left;
+}
+
+.mission-story-transition[hidden],
+.campaign-final-summary[hidden] {
+  display: none;
+}
+
+.mission-story-transition p {
+  margin: 0;
+  color: #b7e7e2;
+  font-size: 9px;
+  line-height: 1.5;
+}
+
+.mission-story-transition p + p {
+  margin-top: 5px;
+  color: #8bc4cb;
+}
+
+.campaign-final-summary {
+  max-width: 390px;
+  margin: 0;
+  color: #c9b9ff;
+  font-size: 9px;
+  line-height: 1.55;
+}
+
+.campaign-final-summary > p {
+  margin: 0;
+}
+
+.campaign-best-performance {
+  display: grid;
+  gap: 2px;
+  margin: 5px 0 0;
+  padding: 0;
+  color: #b7e7e2;
+  font-size: 8px;
+  list-style: none;
+  text-align: left;
 }
 
 .mission-completion-status {
@@ -1269,6 +1320,7 @@ input:focus-visible,
   position: absolute;
   z-index: 2;
   inset: 0;
+  pointer-events: none;
 }
 
 .gameplay-hud[hidden],
@@ -1287,6 +1339,331 @@ input:focus-visible,
   display: flex;
   color: #e0fbff;
   pointer-events: auto;
+}
+
+.story-intro-screen {
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background:
+    radial-gradient(ellipse at 50% 45%, rgba(3, 35, 57, 0.88), rgba(2, 14, 33, 0.82) 75%),
+    rgba(2, 13, 29, 0.7);
+}
+
+.story-back-button {
+  position: absolute;
+  top: 20px;
+  left: 22px;
+  z-index: 1;
+}
+
+.story-briefing-card {
+  width: min(700px, 92%);
+  max-height: calc(100% - 38px);
+  overflow-y: auto;
+  padding: clamp(20px, 3.2vw, 36px);
+  border-color: rgba(99, 233, 223, 0.38);
+  border-radius: 15px;
+  background: rgba(3, 23, 42, 0.92);
+  text-align: left;
+  animation: screen-arrive 360ms ease both;
+}
+
+.story-briefing-card h2 {
+  margin: 8px 0 0;
+  color: #e2ffff;
+  font-size: clamp(23px, 3vw, 36px);
+  letter-spacing: 0.06em;
+  text-shadow: 0 0 18px rgba(88, 245, 231, 0.24);
+}
+
+.story-intro-text {
+  margin: 12px 0 0;
+  color: #afd0d9;
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.story-main-mission {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 20px;
+  padding: 14px;
+  border: 1px solid rgba(86, 222, 220, 0.25);
+  border-radius: 9px;
+  background: rgba(6, 48, 65, 0.42);
+}
+
+.story-main-mission h3,
+.story-side-missions h3 {
+  margin: 6px 0 0;
+  color: #ddffff;
+  font-size: 13px;
+  letter-spacing: 0.07em;
+}
+
+.story-main-mission p:not(.screen-eyebrow) {
+  margin: 5px 0 0;
+  color: #9fc2cc;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.mission-state {
+  flex: 0 0 auto;
+  color: #a7fff0;
+  font-size: 8px;
+  letter-spacing: 0.1em;
+  text-align: right;
+}
+
+.story-side-missions {
+  margin-top: 16px;
+}
+
+.mission-preview-list,
+.journal-mission-list {
+  display: grid;
+  gap: 7px;
+  margin: 9px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mission-preview-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 11px;
+  border: 1px solid rgba(100, 177, 195, 0.17);
+  border-radius: 7px;
+  background: rgba(4, 25, 45, 0.56);
+}
+
+.mission-preview-copy {
+  display: grid;
+  gap: 3px;
+}
+
+.mission-preview-copy strong {
+  color: #d3fbff;
+  font-size: 10px;
+}
+
+.mission-preview-copy > span {
+  color: #8db4c0;
+  font-size: 9px;
+  line-height: 1.45;
+}
+
+.mission-preview-reward {
+  flex: 0 0 auto;
+  color: #a8fff3;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.story-discovery-prompt {
+  margin: 13px 0 0;
+  color: #a8dbde;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.story-intro-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.story-intro-actions .screen-button-primary {
+  grid-column: 1 / -1;
+}
+
+.journal-dialog {
+  width: min(940px, calc(100vw - 24px));
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  padding: 0;
+  overflow: hidden;
+  pointer-events: auto;
+  border: 1px solid rgba(103, 226, 229, 0.42);
+  border-radius: 13px;
+  background: #061b32;
+  color: #dffaff;
+  box-shadow: 0 20px 70px rgba(0, 0, 0, 0.65), 0 0 28px rgba(61, 214, 217, 0.12);
+}
+
+.journal-dialog::backdrop {
+  background: rgba(0, 7, 22, 0.78);
+  backdrop-filter: blur(5px);
+}
+
+.journal-dialog-content {
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  padding: clamp(18px, 3vw, 30px);
+}
+
+.journal-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.journal-header h2 {
+  margin: 7px 0 0;
+  color: #e2ffff;
+  font-size: clamp(20px, 2.4vw, 29px);
+  letter-spacing: 0.1em;
+}
+
+.journal-campaign-summary {
+  margin: 8px 0 0;
+  color: #9bc4ce;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.journal-close-button {
+  width: 36px;
+  height: 36px;
+  flex: 0 0 auto;
+  border: 1px solid rgba(104, 221, 225, 0.35);
+  border-radius: 50%;
+  background: rgba(8, 41, 58, 0.9);
+  color: #c9fbff;
+  cursor: pointer;
+  font-size: 23px;
+  line-height: 1;
+}
+
+.journal-entry-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.journal-entry {
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid rgba(85, 191, 208, 0.22);
+  border-radius: 9px;
+  background:
+    linear-gradient(145deg, rgba(9, 47, 67, 0.68), rgba(5, 25, 45, 0.9));
+}
+
+.journal-entry[data-locked="true"] {
+  border-color: rgba(107, 133, 153, 0.2);
+  background: rgba(6, 19, 37, 0.7);
+}
+
+.journal-entry-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.journal-entry-status {
+  color: #8fc7cc;
+  font-size: 7px;
+  font-weight: 800;
+  letter-spacing: 0.13em;
+}
+
+.journal-entry h3 {
+  margin: 7px 0 0;
+  color: #d9ffff;
+  font-size: 13px;
+  letter-spacing: 0.06em;
+}
+
+.journal-story-text,
+.journal-completion-note {
+  margin: 7px 0 0;
+  color: #9dbdc7;
+  font-size: 9px;
+  line-height: 1.55;
+}
+
+.journal-completion-note {
+  color: #a8e8d9;
+}
+
+.journal-entry h4 {
+  margin: 12px 0 0;
+  color: #70b5c3;
+  font-size: 8px;
+  letter-spacing: 0.14em;
+}
+
+.journal-mission {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 8px;
+  border: 1px solid rgba(87, 160, 181, 0.14);
+  border-radius: 6px;
+  background: rgba(2, 18, 35, 0.45);
+}
+
+.journal-mission-copy {
+  display: grid;
+  gap: 3px;
+}
+
+.journal-mission-copy strong {
+  color: #c9f6fc;
+  font-size: 8px;
+}
+
+.journal-mission-copy > span {
+  color: #87aeb8;
+  font-size: 8px;
+  line-height: 1.4;
+}
+
+.journal-mission .mission-state {
+  max-width: 115px;
+  color: #93cdd1;
+  font-size: 7px;
+  line-height: 1.4;
+}
+
+.journal-mission[data-status="completed"] .mission-state {
+  color: #a8fff0;
+}
+
+.journal-discovery {
+  margin-top: 9px;
+  padding: 8px;
+  border-left: 2px solid rgba(130, 179, 203, 0.42);
+  background: rgba(4, 20, 38, 0.42);
+}
+
+.journal-discovery[data-found="true"] {
+  border-color: #9bfff0;
+}
+
+.journal-discovery strong {
+  color: #9edce0;
+  font-size: 7px;
+  letter-spacing: 0.1em;
+}
+
+.journal-discovery p {
+  margin: 4px 0 0;
+  color: #8eafb9;
+  font-size: 8px;
+  line-height: 1.4;
 }
 
 .main-menu-screen {
@@ -2817,5 +3194,56 @@ input:focus-visible,
   .progress-content,
   .portfolio-grid {
     flex: 0 0 480px;
+  }
+}
+
+@media (max-width: 700px) {
+  .journal-entry-list {
+    grid-template-columns: 1fr;
+  }
+
+  .story-main-mission {
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .story-main-mission .mission-state {
+    text-align: left;
+  }
+}
+
+@media (max-height: 500px) {
+  .story-briefing-card {
+    padding: 14px 18px;
+  }
+}
+
+@media (max-aspect-ratio: 1 / 1) {
+  .story-intro-screen {
+    align-items: flex-start;
+    overflow-y: auto;
+  }
+
+  .story-back-button {
+    top: 10px;
+    left: 10px;
+  }
+
+  .story-briefing-card {
+    width: 100%;
+    max-height: none;
+    margin: 55px auto 16px;
+  }
+
+  .story-intro-actions {
+    grid-template-columns: 1fr;
+  }
+
+  .story-intro-actions .screen-button-primary {
+    grid-column: auto;
+  }
+
+  .journal-entry-list {
+    grid-template-columns: 1fr;
   }
 }

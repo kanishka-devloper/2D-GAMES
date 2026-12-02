@@ -29,8 +29,8 @@
         </canvas>
         <p id="gameKeyboardInstructions" class="sr-only">
           During a dive, focus this canvas and use the arrow keys to move between
-          nodes, Enter or Space to select, H for a hint, and Escape to pause or
-          resume.
+          nodes, Enter or Space to select, H for a hint, E to log a glowing reef
+          discovery, and Escape to pause or resume.
         </p>
         <p id="gameKeyboardStatus" class="sr-only" aria-live="polite"></p>
 
@@ -68,6 +68,9 @@
                   aria-label="Request a hint"
                 >
                   HINT <span id="hintCount">2/2</span>
+                </button>
+                <button class="hud-button" type="button" data-action="open-journal">
+                  FIELD LOG
                 </button>
                 <button
                   id="pauseButton"
@@ -205,6 +208,7 @@
                 <div class="pause-actions">
                   <button class="screen-button screen-button-primary" type="button" data-action="resume-game">RESUME</button>
                   <button class="screen-button" type="button" data-action="restart-level">RESTART LEVEL</button>
+                  <button class="screen-button" type="button" data-action="open-journal">FIELD JOURNAL</button>
                   <button class="screen-button" type="button" data-action="toggle-sound" data-sound-toggle aria-pressed="true">SOUND ON</button>
                   <button class="screen-button" type="button" data-action="toggle-music" data-music-toggle aria-pressed="true">MUSIC ON</button>
                   <label class="sr-only" for="pauseMasterVolume">Master volume</label>
@@ -231,6 +235,10 @@
                 <p id="missionResultKicker" class="mission-result-kicker">DIVE REPORT</p>
                 <h2 id="missionResultTitle">MISSION COMPLETE</h2>
                 <p id="missionResultMessage" class="mission-result-message"></p>
+                <section id="missionStoryTransition" class="mission-story-transition" hidden>
+                  <p id="missionStoryTransitionText"></p>
+                  <p id="missionSideMissionSummary"></p>
+                </section>
                 <div id="missionStarRating" class="mission-star-rating" aria-label="No star rating" hidden>
                   <span id="missionStars" aria-hidden="true">☆☆☆</span>
                   <strong id="missionStarCount">0 / 3 STARS</strong>
@@ -245,6 +253,14 @@
                   </div>
                   <strong>ALL FIVE SECTORS COMPLETED</strong>
                 </div>
+                <div id="campaignFinalSummary" class="campaign-final-summary" hidden>
+                  <p id="campaignFinalSummaryText"></p>
+                  <ul
+                    id="campaignBestPerformance"
+                    class="campaign-best-performance"
+                    aria-label="Best performance by level"
+                  ></ul>
+                </div>
                 <div class="mission-result-score">
                   <span>MISSION SCORE</span>
                   <strong id="missionResultScore">0</strong>
@@ -257,6 +273,14 @@
                     data-action="continue-result"
                   >
                     CONTINUE
+                  </button>
+                  <button
+                    id="missionResultReplay"
+                    class="screen-button"
+                    type="button"
+                    data-action="replay-result"
+                  >
+                    REPLAY SECTOR
                   </button>
                   <button class="screen-button" type="button" data-action="return-menu">
                     RETURN TO MENU
@@ -302,6 +326,9 @@
                 <button class="screen-button" type="button" data-action="open-progress">
                   PROGRESS
                 </button>
+                <button class="screen-button" type="button" data-action="open-journal">
+                  FIELD JOURNAL
+                </button>
                 <button class="screen-button" type="button" data-action="open-credits">
                   CREDITS
                 </button>
@@ -319,6 +346,48 @@
                 </button>
               </div>
             </div>
+          </section>
+
+          <section
+            id="storyIntroScreen"
+            class="app-screen story-intro-screen"
+            aria-labelledby="storyIntroTitle"
+            hidden
+          >
+            <button class="back-button story-back-button" type="button" data-action="cancel-story">
+              <span aria-hidden="true">←</span> BACK TO DIVE SITES
+            </button>
+            <article class="story-briefing-card hud-panel">
+              <p id="storyLevelLabel" class="screen-eyebrow">SECTOR 01 // FIELD BRIEFING</p>
+              <h2 id="storyIntroTitle">A Signal in the Nursery</h2>
+              <p id="storyIntroText" class="story-intro-text"></p>
+              <section class="story-main-mission" aria-labelledby="storyMainMissionTitle">
+                <div>
+                  <p class="screen-eyebrow">MAIN MISSION</p>
+                  <h3 id="storyMainMissionTitle"></h3>
+                  <p id="storyMainMissionDescription"></p>
+                </div>
+                <strong id="storyMainMissionStatus" class="mission-state"></strong>
+              </section>
+              <div class="story-intro-actions">
+                <button class="screen-button screen-button-primary" type="button" data-action="begin-story">
+                  BEGIN MISSION <span aria-hidden="true">→</span>
+                </button>
+                <button class="screen-button" type="button" data-action="skip-story">
+                  SKIP STORY
+                </button>
+                <button class="screen-button" type="button" data-action="open-journal">
+                  OPEN FIELD JOURNAL
+                </button>
+              </div>
+              <section class="story-side-missions" aria-labelledby="storySideMissionTitle">
+                <h3 id="storySideMissionTitle">OPTIONAL SIDE MISSIONS</h3>
+                <ul id="storySideMissionList" class="mission-preview-list"></ul>
+              </section>
+              <p class="story-discovery-prompt">
+                A glowing record is hidden in the active dive. Click its marker or press E to log it.
+              </p>
+            </article>
           </section>
 
           <section
@@ -443,6 +512,10 @@
               <li>
                 <span class="instruction-number">08</span>
                 <div><h3>Difficulty and hints</h3><p>Choose Easy, Normal, or Hard in Settings. Use the Hint button sparingly; keyboard players can focus the canvas, use arrow keys to move between nodes, Enter or Space to select, H for a hint, and Escape to pause or resume.</p></div>
+              </li>
+              <li>
+                <span class="instruction-number">09</span>
+                <div><h3>Story and discoveries</h3><p>Read or skip each sector briefing. During campaign dives, click the glowing record or press E to log it. The Field Journal shows unlocked story entries, the main mission, optional mission progress, and discoveries.</p></div>
               </li>
             </ol>
           </section>
@@ -665,6 +738,31 @@
               </article>
             </div>
           </section>
+
+          <dialog
+            id="discoveryJournalDialog"
+            class="journal-dialog"
+            aria-labelledby="journalTitle"
+          >
+            <div class="journal-dialog-content">
+              <header class="journal-header">
+                <div>
+                  <p class="dialog-kicker">CAMPAIGN ARCHIVE // FIVE SECTORS</p>
+                  <h2 id="journalTitle">REEF FIELD JOURNAL</h2>
+                  <p id="journalCampaignSummary" class="journal-campaign-summary"></p>
+                </div>
+                <button class="journal-close-button" type="button" data-action="close-journal" aria-label="Close field journal">
+                  ×
+                </button>
+              </header>
+              <div id="journalEntries" class="journal-entry-list" aria-live="polite"></div>
+              <div class="dialog-actions">
+                <button class="screen-button screen-button-primary" type="button" data-action="close-journal">
+                  CLOSE JOURNAL
+                </button>
+              </div>
+            </div>
+          </dialog>
 
           <dialog id="resetProgressDialog" class="settings-dialog">
             <div class="dialog-content">

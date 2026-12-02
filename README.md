@@ -33,10 +33,18 @@ next one. Progress and preferences are saved in the browser.
 - Node selection and constrained dragging with rail endpoints that follow.
 - Charge matching and reserve requirements in later levels.
 - Pressure regulation, sterilization progress, timers, and tidal barriers.
-- Introduction screen, five-level preview, interactive instructions, settings,
-  credits/project showcase, progress dashboard, pause, and victory screens.
-- Six event-based achievements, unlocked only by a successful connection or
-  completion of the corresponding level.
+- Introduction screen, story briefings for each campaign sector, a five-level
+  preview, interactive instructions, settings, credits/project showcase,
+  progress dashboard, pause, and victory screens.
+- A connected five-sector campaign story with skippable briefings,
+  story-aware transitions, and a final narrative conclusion.
+- One optional, clickable reef discovery per campaign sector, saved in the
+  Field Journal with locked story records and per-level mission progress.
+- Two optional side missions per sector, based on existing discovery, routing,
+  charge-reserve, and timer mechanics. Score rewards are claimed once and never
+  gate campaign progression.
+- Seven event-based achievements, unlocked only by their corresponding valid
+  gameplay events or sector completions.
 - Easy, Normal, and Hard difficulty modes that adjust level timers, hint
   allowances, and supported resource limits.
 - Optional adaptive assistance that responds to recent failures and slower
@@ -61,8 +69,8 @@ next one. Progress and preferences are saved in the browser.
   achievement, completion, and victory cues. Audio starts only after user
   interaction and follows saved sound, music, and volume settings.
 - Local browser save data for level progression, difficulty, daily challenge,
-  achievements, level ratings, statistics, audio preferences, and display
-  scale.
+  story discoveries, side-mission rewards, achievements, level ratings,
+  statistics, audio preferences, and display scale.
 
 ## Levels
 
@@ -129,8 +137,9 @@ deployment. Audio begins only after a click or other user interaction.
 
 ## Gameplay controls
 
-1. Choose **Start Game** to start the first available sector, or open **Level
-   Select** to replay an unlocked sector.
+1. Choose **Start Game** to open the first available sector's story briefing,
+   or open **Level Select** to replay an unlocked sector. Begin the mission or
+   skip the story text before diving.
 2. Click two nodes to attempt a connection. Connections are limited to the
    rails configured for the current level.
 3. Click the endpoints of an active connection again to disconnect it.
@@ -155,7 +164,11 @@ deployment. Audio begins only after a click or other user interaction.
     campaign score.
 11. **Credits** contains the project overview and technical showcase. No
    developer name or third-party assets are identified in the project.
-12. During a dive, focus the game canvas and use **Arrow keys** to move node
+12. During a dive, click the glowing discovery marker or focus the canvas and
+    press **E** to log it. Open **Field Log** to read unlocked story entries,
+    discoveries, main missions, and optional side-mission status. The journal
+    pauses an active dive and resumes it when closed.
+13. During a dive, focus the game canvas and use **Arrow keys** to move node
     focus, **Enter** or **Space** to select, **H** to request a hint, and
     **Escape** to pause or resume. The on-screen controls remain available.
 
