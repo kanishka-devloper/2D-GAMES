@@ -124,6 +124,123 @@
   const NODE_COUNTS = [8, 10, 12, 14, 16];
   const DISCOVERY_HOTSPOT = Object.freeze({ x: 640, y: 145, radius: 22 });
   const DISPLAY_SCALE_OPTIONS = [1, 0.9, 0.8];
+  const COOPERATIVE_ACHIEVEMENTS = Object.freeze([
+    {
+      id: "coop-teamwork",
+      title: "Reef Teamwork",
+      description: "Complete a shared team mission.",
+    },
+    {
+      id: "coop-shared-discovery",
+      title: "Shared Discovery",
+      description: "Record a reef discovery in local co-op.",
+    },
+    {
+      id: "coop-perfect-cooperation",
+      title: "Perfect Cooperation",
+      description: "Complete a sector with both players contributing and no mistakes.",
+    },
+    {
+      id: "coop-reef-explorer",
+      title: "Co-op Reef Explorer",
+      description: "Find all five cooperative reef records.",
+    },
+    {
+      id: "coop-completion",
+      title: "Cooperative Completion",
+      description: "Restore all five sectors together.",
+    },
+  ]);
+  const COOPERATIVE_MISSIONS = Object.freeze([
+    {
+      id: "team-mission-1",
+      title: "Two Currents, One Reef",
+      description: "Both players establish a valid connection in the nursery.",
+      reward: 80,
+      requirement: "both-connect",
+    },
+    {
+      id: "team-mission-2",
+      title: "Balanced Charge",
+      description: "Both players connect a rail and preserve the required reserve.",
+      reward: 100,
+      requirement: "both-and-reserve",
+    },
+    {
+      id: "team-mission-3",
+      title: "Steady Descent",
+      description: "Both players contribute while pressure stays in the safe band.",
+      reward: 120,
+      requirement: "both-and-pressure",
+    },
+    {
+      id: "team-mission-4",
+      title: "Read the Tide Together",
+      description: "Both players help route the signal through the open gates.",
+      reward: 140,
+      requirement: "both-and-gates",
+    },
+    {
+      id: "team-mission-5",
+      title: "Final Relay",
+      description: "Both players contribute to the last sector without a failed connection.",
+      reward: 180,
+      requirement: "both-and-clean",
+    },
+  ]);
+  const COOPERATIVE_CHALLENGES = Object.freeze([
+    {
+      id: "team-challenge-1",
+      title: "Clean Current",
+      description: "Complete the sector without a failed connection.",
+      reward: 50,
+      requirement: "no-mistakes",
+    },
+    {
+      id: "team-challenge-2",
+      title: "Unaided Team",
+      description: "Complete the route without using a hint.",
+      reward: 60,
+      requirement: "no-hints",
+    },
+    {
+      id: "team-challenge-3",
+      title: "Swift Descent",
+      description: "Finish with at least 20% of the starting time remaining.",
+      reward: 80,
+      requirement: "time-buffer",
+    },
+    {
+      id: "team-challenge-4",
+      title: "Precise Passage",
+      description: "Finish with no more than one failed connection.",
+      reward: 90,
+      requirement: "one-mistake",
+    },
+    {
+      id: "team-challenge-5",
+      title: "Pristine Finale",
+      description: "Complete the final route without a failed connection.",
+      reward: 120,
+      requirement: "no-mistakes",
+    },
+  ]);
+  const TEAM_QUICK_MESSAGES = Object.freeze({
+    explore: "Let's explore!",
+    progress: "Mission progress!",
+    found: "I found something!",
+    solve: "Let's solve this!",
+    completed: "Challenge completed!",
+  });
+  const COOPERATIVE_ACHIEVEMENT_IDS = new Set(
+    COOPERATIVE_ACHIEVEMENTS.map(({ id }) => id),
+  );
+  const COOPERATIVE_MISSION_IDS = new Set(
+    COOPERATIVE_MISSIONS.map(({ id }) => id),
+  );
+  const COOPERATIVE_CHALLENGE_IDS = new Set(
+    COOPERATIVE_CHALLENGES.map(({ id }) => id),
+  );
   const ACHIEVEMENTS = Object.freeze([
     {
       id: "first-connection",
@@ -412,6 +529,7 @@
   });
   const ALL_CHARGE_TYPES = Object.keys(CHARGE_PALETTE);
   const SAVE_KEY = "bioluminescentReefSave";
+  const COOPERATIVE_SAVE_KEY = "bioluminescentReefCoopSave";
   const DIFFICULTY_MODIFIERS = Object.freeze({
     EASY: { timerMultiplier: 1.35, hintLimit: 3, reserveBonus: 1 },
     NORMAL: { timerMultiplier: 1, hintLimit: 2, reserveBonus: 0 },
@@ -427,6 +545,7 @@
   const SCREEN_STATES = Object.freeze({
     MAIN_MENU: "MAIN_MENU",
     LEVEL_SELECT: "LEVEL_SELECT",
+    GAME_MODE_SELECT: "GAME_MODE_SELECT",
     HOW_TO_PLAY: "HOW_TO_PLAY",
     DAILY_CHALLENGE: "DAILY_CHALLENGE",
     PLAYING: "PLAYING",
@@ -476,6 +595,7 @@
     activeAdaptiveHintBonus: 0,
     activeHintLimit: 2,
     activeMode: "CAMPAIGN",
+    selectedGameMode: "CAMPAIGN",
     activePuzzleVariant: "STANDARD",
     activeChallenge: null,
     activeChallengeResult: null,
@@ -489,6 +609,8 @@
     dailyChallenge: null,
     discoveredObjects: [],
     completedSideMissions: [],
+    cooperativeProgress: null,
+    cooperativeRun: null,
     soundEnabled: true,
     musicEnabled: true,
     masterVolume: 0.7,
@@ -539,6 +661,7 @@
       : null;
   let audioUnavailableWarningShown = false;
   let pendingStoryLevelId = null;
+  let pendingStoryMode = "CAMPAIGN";
   let storyOriginScreen = SCREEN_STATES.MAIN_MENU;
 
   function initGame() {
@@ -575,6 +698,7 @@
       gameState.dailyChallenge = savedData.dailyChallenge;
       gameState.discoveredObjects = savedData.discoveredObjects;
       gameState.completedSideMissions = savedData.completedSideMissions;
+      gameState.cooperativeProgress = readCooperativeProgress();
       applyDisplayScale();
       bestScore = savedData.bestScore;
       particles = createParticles();
@@ -952,6 +1076,310 @@
       ),
       bestPerformanceByLevel: {},
     };
+  }
+
+  function createEmptyCooperativeProgress() {
+    return {
+      completedLevels: [],
+      unlockedLevels: [LEVEL_CONFIGS[0].id],
+      teamScore: 0,
+      bestScore: 0,
+      bestStarsByLevel: {},
+      completedMissions: [],
+      completedChallenges: [],
+      discoveredObjects: [],
+      achievements: [],
+      totals: {
+        attempts: 0,
+        successfulConnections: 0,
+        invalidConnections: 0,
+        hintsUsed: 0,
+      },
+      players: {
+        1: { connections: 0, invalidConnections: 0, hintsUsed: 0 },
+        2: { connections: 0, invalidConnections: 0, hintsUsed: 0 },
+      },
+    };
+  }
+
+  function normalizeCooperativeProgress(saved) {
+    const defaults = createEmptyCooperativeProgress();
+    if (!saved || typeof saved !== "object" || Array.isArray(saved)) {
+      return defaults;
+    }
+
+    const validLevels = new Set(LEVEL_CONFIGS.map(({ id }) => id));
+    const savedLevels = new Set(
+      Array.isArray(saved.completedLevels)
+        ? saved.completedLevels.filter((id) => validLevels.has(id))
+        : [],
+    );
+    const completedLevels = [];
+    for (const level of LEVEL_CONFIGS) {
+      if (!savedLevels.has(level.id)) {
+        break;
+      }
+      completedLevels.push(level.id);
+    }
+    const safeCount = (value) =>
+      Number.isSafeInteger(value) && value >= 0 ? value : 0;
+    const savedPlayers =
+      saved.players && typeof saved.players === "object"
+        ? saved.players
+        : {};
+    const savedTotals =
+      saved.totals && typeof saved.totals === "object"
+        ? saved.totals
+        : {};
+    const savedStars =
+      saved.bestStarsByLevel &&
+      typeof saved.bestStarsByLevel === "object" &&
+      !Array.isArray(saved.bestStarsByLevel)
+        ? saved.bestStarsByLevel
+        : {};
+    const bestStarsByLevel = {};
+    for (const level of LEVEL_CONFIGS) {
+      const stars = savedStars[level.id];
+      if (Number.isSafeInteger(stars) && stars >= 0 && stars <= 3) {
+        bestStarsByLevel[level.id] = stars;
+      }
+    }
+    const uniqueIds = (values, validIds) => [
+      ...new Set(
+        Array.isArray(values)
+          ? values.filter((id) => validIds.has(id))
+          : [],
+      ),
+    ];
+    const discoveries = DISCOVERY_IDS;
+    const playerStats = (playerId) => {
+      const player = savedPlayers[playerId];
+      return {
+        connections: safeCount(player?.connections),
+        invalidConnections: safeCount(player?.invalidConnections),
+        hintsUsed: safeCount(player?.hintsUsed),
+      };
+    };
+
+    return {
+      completedLevels,
+      unlockedLevels: LEVEL_CONFIGS
+        .filter((level) => level.id <= completedLevels.length + 1)
+        .map((level) => level.id),
+      teamScore: safeCount(saved.teamScore),
+      bestScore: safeCount(saved.bestScore),
+      bestStarsByLevel,
+      completedMissions: uniqueIds(
+        saved.completedMissions,
+        COOPERATIVE_MISSION_IDS,
+      ),
+      completedChallenges: uniqueIds(
+        saved.completedChallenges,
+        COOPERATIVE_CHALLENGE_IDS,
+      ),
+      discoveredObjects: uniqueIds(saved.discoveredObjects, discoveries),
+      achievements: uniqueIds(
+        saved.achievements,
+        COOPERATIVE_ACHIEVEMENT_IDS,
+      ),
+      totals: {
+        attempts: safeCount(savedTotals.attempts),
+        successfulConnections: safeCount(savedTotals.successfulConnections),
+        invalidConnections: safeCount(savedTotals.invalidConnections),
+        hintsUsed: safeCount(savedTotals.hintsUsed),
+      },
+      players: {
+        1: playerStats(1),
+        2: playerStats(2),
+      },
+    };
+  }
+
+  function readCooperativeProgress() {
+    try {
+      const savedText = window.localStorage.getItem(COOPERATIVE_SAVE_KEY);
+      return savedText
+        ? normalizeCooperativeProgress(JSON.parse(savedText))
+        : createEmptyCooperativeProgress();
+    } catch (error) {
+      console.warn("Unable to load cooperative progress; using defaults.", error);
+      return createEmptyCooperativeProgress();
+    }
+  }
+
+  function saveCooperativeProgress() {
+    try {
+      window.localStorage.setItem(
+        COOPERATIVE_SAVE_KEY,
+        JSON.stringify(gameState.cooperativeProgress),
+      );
+    } catch (error) {
+      console.warn("Unable to save cooperative progress.", error);
+    }
+  }
+
+  function createCooperativeRun() {
+    return {
+      currentPlayer: 1,
+      players: [
+        { connections: 0, invalidConnections: 0, hintsUsed: 0 },
+        { connections: 0, invalidConnections: 0, hintsUsed: 0 },
+      ],
+      invalidConnections: 0,
+      hintsUsed: 0,
+      result: null,
+    };
+  }
+
+  function getCooperativeMission(levelId) {
+    return COOPERATIVE_MISSIONS[levelId - 1] || null;
+  }
+
+  function getCooperativeChallenge(levelId) {
+    return COOPERATIVE_CHALLENGES[levelId - 1] || null;
+  }
+
+  function hasBothPlayersContributed(run = gameState.cooperativeRun) {
+    return Boolean(
+      run && run.players.every((player) => player.connections > 0),
+    );
+  }
+
+  function isCooperativeMissionComplete(level, mission, run) {
+    if (!mission || !hasBothPlayersContributed(run)) {
+      return false;
+    }
+
+    switch (mission.requirement) {
+      case "both-connect":
+        return true;
+      case "both-and-reserve":
+        return (
+          (gameState.chargeReserve ?? 0) >=
+          (level.completionRequirements.minimumChargeReserve ?? 0)
+        );
+      case "both-and-pressure":
+        return isPressureWithinRange(level);
+      case "both-and-gates":
+        return currentBarriers.length > 0 &&
+          currentBarriers.every((barrier) => barrier.open);
+      case "both-and-clean":
+        return run.invalidConnections === 0;
+      default:
+        return false;
+    }
+  }
+
+  function isCooperativeChallengeComplete(level, challenge, run) {
+    if (!challenge || !run) {
+      return false;
+    }
+
+    switch (challenge.requirement) {
+      case "no-mistakes":
+        return run.invalidConnections === 0;
+      case "no-hints":
+        return run.hintsUsed === 0;
+      case "time-buffer":
+        return gameState.timer >= gameState.initialTimer * 0.2;
+      case "one-mistake":
+        return run.invalidConnections <= 1;
+      default:
+        return false;
+    }
+  }
+
+  function awardCooperativeAchievement(achievementId) {
+    const achievement = COOPERATIVE_ACHIEVEMENTS.find(
+      ({ id }) => id === achievementId,
+    );
+    if (
+      !achievement ||
+      gameState.cooperativeProgress.achievements.includes(achievementId)
+    ) {
+      return false;
+    }
+
+    gameState.cooperativeProgress.achievements.push(achievementId);
+    saveCooperativeProgress();
+    playAudioCue("achievement");
+    window.reefHud?.notify(
+      "achievement-unlocked",
+      `Co-op achievement unlocked: ${achievement.title}.`,
+      4800,
+    );
+    return true;
+  }
+
+  function getCooperativeDashboard() {
+    const progress = gameState.cooperativeProgress;
+    const run = gameState.cooperativeRun || createCooperativeRun();
+    const level = LEVEL_CONFIGS.find(
+      (candidate) => candidate.id === gameState.currentLevel,
+    );
+    const mission = getCooperativeMission(gameState.currentLevel);
+    const challenge = getCooperativeChallenge(gameState.currentLevel);
+    const bothContributed = hasBothPlayersContributed(run);
+    const missionSaved = progress.completedMissions.includes(mission?.id);
+    const challengeSaved = progress.completedChallenges.includes(challenge?.id);
+    return {
+      currentPlayer: run.currentPlayer,
+      players: [1, 2].map((playerId) => ({
+        id: playerId,
+        connections: run.players[playerId - 1].connections,
+        invalidConnections: run.players[playerId - 1].invalidConnections,
+        hintsUsed: run.players[playerId - 1].hintsUsed,
+        totalConnections: progress.players[playerId].connections,
+      })),
+      mission: mission
+        ? {
+            ...mission,
+            completed: missionSaved,
+            progress: bothContributed
+              ? "Both players contributed"
+              : `P1 ${run.players[0].connections ? "READY" : "NEEDS A CONNECTION"} · P2 ${run.players[1].connections ? "READY" : "NEEDS A CONNECTION"}`,
+          }
+        : null,
+      challenge: challenge
+        ? {
+            ...challenge,
+            completed: challengeSaved,
+            progress: run.result?.challenge?.completed
+              ? "COMPLETED THIS DIVE"
+              : run.result
+                ? "NOT MET THIS DIVE"
+                : "CHECKED WHEN THE TEAM COMPLETES THE SECTOR",
+          }
+        : null,
+      teamScore:
+        progress.teamScore +
+        (gameState.activeMode === "COOP" && !run.result
+          ? gameState.score
+          : 0),
+      discoveriesFound: progress.discoveredObjects.length,
+      totalDiscoveries: DISCOVERY_IDS.size,
+      challengesCompleted: progress.completedChallenges.length,
+      missionsCompleted: progress.completedMissions.length,
+      achievements: COOPERATIVE_ACHIEVEMENTS.map((achievement) => ({
+        ...achievement,
+        earned: progress.achievements.includes(achievement.id),
+      })),
+      completedLevels: progress.completedLevels.length,
+      totalLevels: LEVEL_CONFIGS.length,
+      bestScore: progress.bestScore,
+      activeMode: gameState.activeMode,
+      levelName: level?.name || "",
+    };
+  }
+
+  function sendTeamMessage(messageId) {
+    const message = TEAM_QUICK_MESSAGES[messageId];
+    if (gameState.activeMode !== "COOP" || !message) {
+      return false;
+    }
+
+    window.reefHud?.notify("team-message", message, 5000);
+    return true;
   }
 
   function getUtcDateKey() {
@@ -1599,8 +2027,28 @@
     return true;
   }
 
-  function startLevel(levelId) {
-    if (!gameState.unlockedLevels.includes(levelId)) {
+  function isLevelAvailable(levelId, mode = gameState.selectedGameMode) {
+    if (mode === "PRACTICE") {
+      return LEVEL_CONFIGS.some((level) => level.id === levelId);
+    }
+    if (mode === "COOP") {
+      return gameState.cooperativeProgress.unlockedLevels.includes(levelId);
+    }
+    return (
+      mode === "CAMPAIGN" && gameState.unlockedLevels.includes(levelId)
+    );
+  }
+
+  function selectGameMode(mode) {
+    if (!["CAMPAIGN", "COOP", "PRACTICE"].includes(mode)) {
+      return false;
+    }
+    gameState.selectedGameMode = mode;
+    return showScreen(SCREEN_STATES.LEVEL_SELECT);
+  }
+
+  function startLevel(levelId, mode = "CAMPAIGN") {
+    if (!isLevelAvailable(levelId, mode)) {
       return false;
     }
 
@@ -1619,8 +2067,10 @@
         ? SCREEN_STATES.LEVEL_SELECT
         : SCREEN_STATES.MAIN_MENU;
     pendingStoryLevelId = levelId;
+    pendingStoryMode = mode;
     gameState.currentLevel = levelId;
-    gameState.activeMode = "CAMPAIGN";
+    gameState.selectedGameMode = mode;
+    gameState.activeMode = mode;
     gameState.currentScreen = SCREEN_STATES.STORY_INTRO;
     gameState.isRunning = false;
     gameState.isPaused = false;
@@ -1634,14 +2084,16 @@
     if (
       gameState.currentScreen !== SCREEN_STATES.STORY_INTRO ||
       pendingStoryLevelId === null ||
-      !gameState.unlockedLevels.includes(pendingStoryLevelId)
+      !isLevelAvailable(pendingStoryLevelId, pendingStoryMode)
     ) {
       return false;
     }
 
     const levelId = pendingStoryLevelId;
+    const mode = pendingStoryMode;
     pendingStoryLevelId = null;
-    return loadLevel(levelId);
+    pendingStoryMode = "CAMPAIGN";
+    return loadLevel(levelId, mode);
   }
 
   function cancelStoryIntro() {
@@ -1650,6 +2102,7 @@
     }
 
     pendingStoryLevelId = null;
+    pendingStoryMode = "CAMPAIGN";
     return showScreen(storyOriginScreen);
   }
 
@@ -1663,10 +2116,23 @@
     const unlocked = gameState.unlockedLevels.includes(levelId);
     const completed = gameState.completedLevels.includes(levelId);
     const isCurrent =
-      gameState.currentLevel === levelId && gameState.activeMode === "CAMPAIGN";
-    const discoveryFound = gameState.discoveredObjects.includes(
+      gameState.currentLevel === levelId &&
+      ["CAMPAIGN", "COOP", "PRACTICE"].includes(gameState.activeMode);
+    const isCampaignCurrent =
+      gameState.currentLevel === levelId &&
+      gameState.activeMode === "CAMPAIGN";
+    const campaignDiscoveryFound = gameState.discoveredObjects.includes(
       story.discovery.id,
     );
+    const teamDiscoveryFound =
+      gameState.cooperativeProgress.discoveredObjects.includes(
+        story.discovery.id,
+      );
+    const discoveryFound = campaignDiscoveryFound || teamDiscoveryFound;
+    const cooperativeMission = getCooperativeMission(levelId);
+    const cooperativeChallenge = getCooperativeChallenge(levelId);
+    const cooperativeUnlocked =
+      gameState.cooperativeProgress.unlockedLevels.includes(levelId);
     return {
       id: levelId,
       name: level.name,
@@ -1705,7 +2171,7 @@
           mission.id,
         );
         const conditionMet =
-          isCurrent &&
+          isCampaignCurrent &&
           (mission.criterion === "discovery" ||
             [
               SCREEN_STATES.PLAYING,
@@ -1742,11 +2208,40 @@
           : "Sealed Signal",
         detail: unlocked
           ? discoveryFound
-            ? story.discovery.detail
+            ? `${story.discovery.detail}${teamDiscoveryFound ? " Recorded by a local co-op team." : ""}`
             : "A faint bioluminescent marker is hidden in this sector. Find it during an active campaign dive."
           : "Complete the previous sector to access this discovery record.",
         found: discoveryFound,
+        foundByTeam: teamDiscoveryFound,
         unlocked,
+      },
+      cooperativeMission: {
+        title: unlocked ? cooperativeMission.title : "Sealed team mission",
+        description: unlocked
+          ? cooperativeMission.description
+          : "Complete the previous sector to reveal this team mission.",
+        status: !unlocked || !cooperativeUnlocked
+          ? "LOCKED"
+          : gameState.cooperativeProgress.completedMissions.includes(
+                cooperativeMission.id,
+              )
+            ? "COMPLETED"
+            : "AVAILABLE",
+        reward: unlocked ? cooperativeMission.reward : 0,
+      },
+      cooperativeChallenge: {
+        title: unlocked ? cooperativeChallenge.title : "Sealed team challenge",
+        description: unlocked
+          ? cooperativeChallenge.description
+          : "Complete the previous sector to reveal this team challenge.",
+        status: !unlocked || !cooperativeUnlocked
+          ? "LOCKED"
+          : gameState.cooperativeProgress.completedChallenges.includes(
+                cooperativeChallenge.id,
+              )
+            ? "COMPLETED"
+            : "AVAILABLE",
+        reward: unlocked ? cooperativeChallenge.reward : 0,
       },
     };
   }
@@ -1787,22 +2282,31 @@
       bestScore,
       bestPerformanceByLevel,
       achievements: gameState.achievements.length,
+      cooperativeMissionsCompleted:
+        gameState.cooperativeProgress.completedMissions.length,
+      cooperativeChallengesCompleted:
+        gameState.cooperativeProgress.completedChallenges.length,
     };
   }
 
   function collectCurrentDiscovery() {
     const story = CAMPAIGN_STORY[gameState.currentLevel - 1];
+    const isCampaign = gameState.activeMode === "CAMPAIGN";
+    const isCooperative = gameState.activeMode === "COOP";
+    const discoveries = isCampaign
+      ? gameState.discoveredObjects
+      : gameState.cooperativeProgress.discoveredObjects;
     if (
       gameState.currentScreen !== SCREEN_STATES.PLAYING ||
       !gameState.isRunning ||
-      gameState.activeMode !== "CAMPAIGN" ||
+      (!isCampaign && !isCooperative) ||
       !story ||
-      gameState.discoveredObjects.includes(story.discovery.id)
+      discoveries.includes(story.discovery.id)
     ) {
       return false;
     }
 
-    gameState.discoveredObjects.push(story.discovery.id);
+    discoveries.push(story.discovery.id);
     environmentPulse = 1;
     emitEffectParticles(
       640,
@@ -1811,13 +2315,21 @@
       story.discovery.color,
       52,
     );
-    saveGameData();
+    if (isCampaign) {
+      saveGameData();
+    } else {
+      saveCooperativeProgress();
+      awardCooperativeAchievement("coop-shared-discovery");
+      if (discoveries.length === DISCOVERY_IDS.size) {
+        awardCooperativeAchievement("coop-reef-explorer");
+      }
+    }
     window.reefHud?.notify(
       "discovery-found",
       `Discovery logged: ${story.discovery.title}. Read its entry in the field journal.`,
       4200,
     );
-    if (gameState.discoveredObjects.length === DISCOVERY_IDS.size) {
+    if (isCampaign && discoveries.length === DISCOVERY_IDS.size) {
       awardAchievement("reef-archivist");
     }
     window.reefHud?.update();
@@ -2113,8 +2625,10 @@
     const level = LEVEL_CONFIGS.find((configuration) => configuration.id === levelId);
     if (
       !level ||
-      !["CAMPAIGN", "DAILY"].includes(mode) ||
-      (mode === "CAMPAIGN" && !gameState.unlockedLevels.includes(levelId))
+      !["CAMPAIGN", "DAILY", "COOP", "PRACTICE"].includes(mode) ||
+      (mode === "CAMPAIGN" &&
+        !isLevelAvailable(levelId, "CAMPAIGN")) ||
+      (mode === "COOP" && !isLevelAvailable(levelId, "COOP"))
     ) {
       return false;
     }
@@ -2141,6 +2655,9 @@
       : level;
     gameState.currentLevel = level.id;
     gameState.activeMode = mode;
+    if (mode === "CAMPAIGN" || mode === "COOP" || mode === "PRACTICE") {
+      gameState.selectedGameMode = mode;
+    }
     gameState.activeDifficultyMode = gameState.difficultyMode;
     gameState.activeChallenge = challenge
       ? {
@@ -2151,6 +2668,8 @@
         }
       : null;
     gameState.activeChallengeResult = null;
+    gameState.cooperativeRun =
+      mode === "COOP" ? createCooperativeRun() : null;
     gameState.activePuzzleVariant =
       activeLevel.layoutVariant || "STANDARD";
     gameState.currentAttemptRecorded = false;
@@ -2206,11 +2725,16 @@
     gameState.isVictory = false;
     if (mode === "DAILY") {
       gameState.dailyChallenge.attempts += 1;
-    } else {
+    } else if (mode === "CAMPAIGN") {
       gameState.statistics.totalAttempts += 1;
       gameState.statistics.performanceByLevel[level.id].attempts += 1;
+    } else if (mode === "COOP") {
+      gameState.cooperativeProgress.totals.attempts += 1;
+      saveCooperativeProgress();
     }
-    saveGameData();
+    if (mode === "CAMPAIGN" || mode === "DAILY") {
+      saveGameData();
+    }
     requestAnimationFrame(() => canvas.focus({ preventScroll: true }));
     animateLevelTransition();
     window.reefHud?.notify("level-guidance", level.objective, 4500);
@@ -2461,16 +2985,26 @@
     gameState.hintsUsedThisLevel += 1;
     if (gameState.activeMode === "DAILY") {
       gameState.dailyChallenge.hintsUsed += 1;
-    } else {
+    } else if (gameState.activeMode === "CAMPAIGN") {
       gameState.statistics.totalHintsUsed += 1;
       gameState.statistics.performanceByLevel[
         gameState.currentLevel
       ].totalHintsUsed += 1;
+      saveGameData();
+    } else if (gameState.activeMode === "COOP") {
+      const playerId = gameState.cooperativeRun.currentPlayer;
+      gameState.cooperativeRun.hintsUsed += 1;
+      gameState.cooperativeRun.players[playerId - 1].hintsUsed += 1;
+      gameState.cooperativeProgress.totals.hintsUsed += 1;
+      gameState.cooperativeProgress.players[playerId].hintsUsed += 1;
+      saveCooperativeProgress();
     }
-    saveGameData();
+    if (gameState.activeMode === "DAILY") {
+      saveGameData();
+    }
     window.reefHud?.notify(
       "hint-provided",
-      `HINT ${gameState.hintsUsedThisLevel}/${hintLimit}: ${hint}`,
+      `${gameState.activeMode === "COOP" ? `PLAYER ${gameState.cooperativeRun.currentPlayer} · ` : ""}HINT ${gameState.hintsUsedThisLevel}/${hintLimit}: ${hint}`,
       5600,
     );
     window.reefHud?.update();
@@ -2563,6 +3097,44 @@
     return true;
   }
 
+  function advanceCooperativeTurn() {
+    const run = gameState.cooperativeRun;
+    if (!run) {
+      return;
+    }
+
+    run.currentPlayer = run.currentPlayer === 1 ? 2 : 1;
+  }
+
+  function recordCooperativeConnection() {
+    const run = gameState.cooperativeRun;
+    if (!run) {
+      return;
+    }
+
+    const playerId = run.currentPlayer;
+    run.players[playerId - 1].connections += 1;
+    gameState.cooperativeProgress.players[playerId].connections += 1;
+    gameState.cooperativeProgress.totals.successfulConnections += 1;
+    advanceCooperativeTurn();
+    saveCooperativeProgress();
+  }
+
+  function recordCooperativeMistake() {
+    const run = gameState.cooperativeRun;
+    if (!run) {
+      return;
+    }
+
+    const playerId = run.currentPlayer;
+    run.invalidConnections += 1;
+    run.players[playerId - 1].invalidConnections += 1;
+    gameState.cooperativeProgress.players[playerId].invalidConnections += 1;
+    gameState.cooperativeProgress.totals.invalidConnections += 1;
+    advanceCooperativeTurn();
+    saveCooperativeProgress();
+  }
+
   function recordInvalidConnection(key, type, message) {
     gameState.invalidConnectionsThisLevel += 1;
     if (gameState.activeMode === "CAMPAIGN") {
@@ -2571,6 +3143,8 @@
         gameState.currentLevel
       ].totalInvalidConnections += 1;
       saveGameData();
+    } else if (gameState.activeMode === "COOP") {
+      recordCooperativeMistake();
     }
 
     const shouldNotify =
@@ -2711,6 +3285,8 @@
     gameState.currentScreen = SCREEN_STATES.MAIN_MENU;
     gameState.currentLevel = firstLevel.id;
     gameState.activeMode = "CAMPAIGN";
+    gameState.selectedGameMode = "CAMPAIGN";
+    gameState.cooperativeRun = null;
     gameState.activeDifficultyMode = gameState.difficultyMode;
     gameState.activeAdaptiveTier = 0;
     gameState.activeAdaptiveTimerPercent = 0;
@@ -2726,6 +3302,7 @@
     gameState.discoveredObjects = [];
     gameState.completedSideMissions = [];
     pendingStoryLevelId = null;
+    pendingStoryMode = "CAMPAIGN";
     gameState.achievements = [];
     gameState.statistics = createEmptyStatistics();
     gameState.score = 0;
@@ -2802,6 +3379,122 @@
     return true;
   }
 
+  function completeCooperativeLevel(level, stars, finalLevelId) {
+    const progress = gameState.cooperativeProgress;
+    const run = gameState.cooperativeRun;
+    const mission = getCooperativeMission(level.id);
+    const challenge = getCooperativeChallenge(level.id);
+    const missionCompleted = isCooperativeMissionComplete(
+      level,
+      mission,
+      run,
+    );
+    const challengeCompleted = isCooperativeChallengeComplete(
+      level,
+      challenge,
+      run,
+    );
+    let missionRewardAwarded = false;
+    let challengeRewardAwarded = false;
+
+    if (
+      missionCompleted &&
+      !progress.completedMissions.includes(mission.id)
+    ) {
+      progress.completedMissions.push(mission.id);
+      gameState.score += mission.reward;
+      missionRewardAwarded = true;
+      awardCooperativeAchievement("coop-teamwork");
+    }
+    if (
+      challengeCompleted &&
+      !progress.completedChallenges.includes(challenge.id)
+    ) {
+      progress.completedChallenges.push(challenge.id);
+      gameState.score += challenge.reward;
+      challengeRewardAwarded = true;
+    }
+
+    if (
+      hasBothPlayersContributed(run) &&
+      run.invalidConnections === 0
+    ) {
+      awardCooperativeAchievement("coop-perfect-cooperation");
+    }
+    if (!progress.completedLevels.includes(level.id)) {
+      progress.completedLevels.push(level.id);
+      progress.completedLevels.sort((left, right) => left - right);
+    }
+    progress.unlockedLevels = LEVEL_CONFIGS
+      .filter(
+        (candidate) =>
+          candidate.id <= progress.completedLevels.length + 1,
+      )
+      .map((candidate) => candidate.id);
+    progress.teamScore += gameState.score;
+    progress.bestScore = Math.max(progress.bestScore, gameState.score);
+    progress.bestStarsByLevel[level.id] = Math.max(
+      progress.bestStarsByLevel[level.id] || 0,
+      stars,
+    );
+
+    const isFinal = level.id === finalLevelId;
+    if (
+      isFinal &&
+      progress.completedLevels.length === LEVEL_CONFIGS.length
+    ) {
+      awardCooperativeAchievement("coop-completion");
+    }
+
+    run.result = {
+      mission: {
+        id: mission.id,
+        title: mission.title,
+        completed: missionCompleted,
+        rewardAwarded: missionRewardAwarded,
+        reward: missionCompleted ? mission.reward : 0,
+      },
+      challenge: {
+        id: challenge.id,
+        title: challenge.title,
+        completed: challengeCompleted,
+        rewardAwarded: challengeRewardAwarded,
+        reward: challengeCompleted ? challenge.reward : 0,
+      },
+      players: run.players.map((player) => ({ ...player })),
+      invalidConnections: run.invalidConnections,
+    };
+
+    gameState.isRunning = false;
+    gameState.isPaused = false;
+    gameState.isVictory = isFinal;
+    gameState.networkStatus = isFinal
+      ? "TEAM REEF RESTORED"
+      : "TEAM SECTOR COMPLETE";
+    gameState.currentScreen = isFinal
+      ? SCREEN_STATES.FINAL_VICTORY
+      : SCREEN_STATES.LEVEL_COMPLETE;
+    if (isFinal) {
+      playAudioCue("victory");
+    }
+    saveCooperativeProgress();
+    window.reefHud?.notify(
+      "team-result",
+      missionCompleted
+        ? `Team mission complete${missionRewardAwarded ? ` · +${mission.reward} points` : " · already recorded"}.`
+        : "Sector restored; the optional team mission needs both players to contribute.",
+      4800,
+    );
+    window.reefHud?.notify(
+      "team-result",
+      challengeCompleted
+        ? `Team challenge complete${challengeRewardAwarded ? ` · +${challenge.reward} points` : " · already recorded"}.`
+        : `Team challenge not met: ${challenge.title}. Retry to try again.`,
+      4800,
+    );
+    return true;
+  }
+
   function completeLevel() {
     if (gameState.currentScreen !== SCREEN_STATES.PLAYING || !gameState.isRunning) {
       return false;
@@ -2860,6 +3553,23 @@
       return true;
     }
 
+    if (gameState.activeMode === "COOP") {
+      return completeCooperativeLevel(
+        level,
+        gameState.earnedStars,
+        finalLevelId,
+      );
+    }
+
+    if (gameState.activeMode === "PRACTICE") {
+      gameState.isRunning = false;
+      gameState.isPaused = false;
+      gameState.isVictory = false;
+      gameState.networkStatus = "PRACTICE COMPLETE";
+      gameState.currentScreen = SCREEN_STATES.LEVEL_COMPLETE;
+      return true;
+    }
+
     const missionRewards = completeSideMissions(level);
     if (missionRewards.rewardTotal > 0) {
       window.reefHud?.notify(
@@ -2908,6 +3618,8 @@
     }
     showScreen(SCREEN_STATES.MAIN_MENU);
     gameState.activeMode = "CAMPAIGN";
+    gameState.selectedGameMode = "CAMPAIGN";
+    gameState.cooperativeRun = null;
     gameState.selectedNode = null;
     gameState.gameOver = false;
     gameState.isVictory = false;
@@ -2917,6 +3629,7 @@
     const navigableScreens = [
       SCREEN_STATES.MAIN_MENU,
       SCREEN_STATES.LEVEL_SELECT,
+      SCREEN_STATES.GAME_MODE_SELECT,
       SCREEN_STATES.HOW_TO_PLAY,
       SCREEN_STATES.DAILY_CHALLENGE,
       SCREEN_STATES.SETTINGS,
@@ -2929,6 +3642,12 @@
 
     gameState.currentScreen = screen;
     gameState.activeMode = "CAMPAIGN";
+    if (screen === SCREEN_STATES.MAIN_MENU) {
+      gameState.selectedGameMode = "CAMPAIGN";
+      gameState.cooperativeRun = null;
+      pendingStoryLevelId = null;
+      pendingStoryMode = "CAMPAIGN";
+    }
     gameState.isRunning = false;
     gameState.isPaused = false;
     hoveredNodeId = null;
@@ -3621,18 +4340,28 @@
     if (gameState.activeMode === "CAMPAIGN") {
       gameState.statistics.totalSuccessfulConnections += 1;
       awardAchievement("first-connection");
+    } else if (gameState.activeMode === "COOP") {
+      const connectedBy = gameState.cooperativeRun.currentPlayer;
+      recordCooperativeConnection();
+      window.reefHud?.notify(
+        "connection-success",
+        `PLAYER ${connectedBy} connected ${startNodeId} → ${endNodeId}. PLAYER ${gameState.cooperativeRun.currentPlayer}'S TURN.`,
+      );
+    } else {
+      window.reefHud?.notify(
+        "connection-success",
+        `Connection established: ${startNodeId} → ${endNodeId}.`,
+      );
     }
-    window.reefHud?.notify(
-      "connection-success",
-      `Connection established: ${startNodeId} → ${endNodeId}.`,
-    );
     if (comboBonus > 0) {
       window.reefHud?.notify(
         "connection-combo",
         `${gameState.comboCount}× CURRENT COMBO · +${comboBonus} points.`,
       );
     }
-    saveGameData();
+    if (gameState.activeMode === "CAMPAIGN" || gameState.activeMode === "DAILY") {
+      saveGameData();
+    }
     window.reefHud?.update();
     return true;
   }
@@ -3683,7 +4412,11 @@
     gameState.connectionStartNodeId = startNodeId;
     gameState.connectionDestinationNodeId = endNodeId;
     gameState.networkStatus = "INVALID ROUTE";
-    window.reefHud?.notify("invalid-movement", message);
+    recordInvalidConnection(
+      `selection:${startNodeId}:${endNodeId}`,
+      "invalid-movement",
+      message,
+    );
     window.reefHud?.update();
   }
 
@@ -3734,29 +4467,115 @@
     return candidates[0]?.node || null;
   }
 
+  function getCooperativeInput(key) {
+    const normalizedKey = key.toLowerCase();
+    const playerOneKeys = [
+      "arrowleft",
+      "arrowright",
+      "arrowup",
+      "arrowdown",
+      "enter",
+      " ",
+      "h",
+      "e",
+    ];
+    if (playerOneKeys.includes(normalizedKey)) {
+      return {
+        player: 1,
+        action:
+          normalizedKey === "h"
+            ? "hint"
+            : normalizedKey === "e"
+              ? "discovery"
+              : ["enter", " "].includes(normalizedKey)
+                ? "select"
+                : "move",
+        direction: key,
+      };
+    }
+
+    const playerTwoDirections = {
+      w: "ArrowUp",
+      a: "ArrowLeft",
+      s: "ArrowDown",
+      d: "ArrowRight",
+    };
+    if (Object.hasOwn(playerTwoDirections, normalizedKey)) {
+      return {
+        player: 2,
+        action: "move",
+        direction: playerTwoDirections[normalizedKey],
+      };
+    }
+    if (normalizedKey === "f") {
+      return { player: 2, action: "select", direction: "Enter" };
+    }
+    if (normalizedKey === "q") {
+      return { player: 2, action: "hint" };
+    }
+    if (normalizedKey === "r") {
+      return { player: 2, action: "discovery" };
+    }
+    return null;
+  }
+
   function handleCanvasKeydown(event) {
     if (gameState.currentScreen !== SCREEN_STATES.PLAYING || !gameState.isRunning) {
       return;
     }
 
-    if (event.key === "e" || event.key === "E") {
+    let actionKey = event.key;
+    if (gameState.activeMode === "COOP") {
+      const input = getCooperativeInput(event.key);
+      if (!input) {
+        return;
+      }
+      event.preventDefault();
+      if (input.player !== gameState.cooperativeRun.currentPlayer) {
+        window.reefHud?.notify(
+          "team-turn",
+          `PLAYER ${gameState.cooperativeRun.currentPlayer}'S TURN · Use that player's controls.`,
+        );
+        return;
+      }
+      if (input.action === "hint") {
+        requestHint();
+        return;
+      }
+      if (input.action === "discovery") {
+        if (collectCurrentDiscovery()) {
+          announceKeyboardStatus("Shared discovery logged in the reef journal.");
+        }
+        return;
+      }
+      actionKey = input.action === "move" ? input.direction : "Enter";
+    } else if (event.key === "e" || event.key === "E") {
       if (collectCurrentDiscovery()) {
         event.preventDefault();
         announceKeyboardStatus("Discovery logged in the reef journal.");
       }
       return;
-    }
-
-    if (event.key === "h" || event.key === "H") {
+    } else if (event.key === "h" || event.key === "H") {
       event.preventDefault();
       requestHint();
       return;
     }
-    if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Enter", " "].includes(event.key)) {
+    if (
+      ![
+        "ArrowLeft",
+        "ArrowRight",
+        "ArrowUp",
+        "ArrowDown",
+        "Enter",
+        " ",
+      ].includes(actionKey)
+    ) {
       return;
     }
 
-    event.preventDefault();
+    if (gameState.activeMode !== "COOP") {
+      event.preventDefault();
+    }
     const focusedNode =
       currentNodes.find((node) => node.id === keyboardFocusNodeId) ||
       currentNodes.find((node) => node.id === pendingStartNodeId) ||
@@ -3766,7 +4585,7 @@
       return;
     }
 
-    if (event.key === "Enter" || event.key === " ") {
+    if (actionKey === "Enter" || actionKey === " ") {
       selectNodeAtPosition(focusedNode.x, focusedNode.y);
       announceKeyboardStatus(
         pendingStartNodeId === focusedNode.id
@@ -3776,7 +4595,7 @@
       return;
     }
 
-    const nextNode = getDirectionalNode(focusedNode, event.key);
+    const nextNode = getDirectionalNode(focusedNode, actionKey);
     if (!nextNode) {
       return;
     }
@@ -3834,12 +4653,16 @@
 
   function isDiscoveryAtPosition(position) {
     const story = CAMPAIGN_STORY[gameState.currentLevel - 1];
+    const discoveries =
+      gameState.activeMode === "COOP"
+        ? gameState.cooperativeProgress.discoveredObjects
+        : gameState.discoveredObjects;
     if (
-      gameState.activeMode !== "CAMPAIGN" ||
+      !["CAMPAIGN", "COOP"].includes(gameState.activeMode) ||
       gameState.currentScreen !== SCREEN_STATES.PLAYING ||
       !gameState.isRunning ||
       !story ||
-      gameState.discoveredObjects.includes(story.discovery.id)
+      discoveries.includes(story.discovery.id)
     ) {
       return false;
     }
@@ -4347,13 +5170,17 @@
 
   function drawDiscoveryObject() {
     const story = CAMPAIGN_STORY[gameState.currentLevel - 1];
+    const discoveries =
+      gameState.activeMode === "COOP"
+        ? gameState.cooperativeProgress.discoveredObjects
+        : gameState.discoveredObjects;
     if (
-      gameState.activeMode !== "CAMPAIGN" ||
+      !["CAMPAIGN", "COOP"].includes(gameState.activeMode) ||
       ![SCREEN_STATES.PLAYING, SCREEN_STATES.PAUSED].includes(
         gameState.currentScreen,
       ) ||
       !story ||
-      gameState.discoveredObjects.includes(story.discovery.id)
+      discoveries.includes(story.discovery.id)
     ) {
       return;
     }
@@ -4383,7 +5210,11 @@
     context.shadowBlur = 0;
     context.fillStyle = "#d7fbff";
     context.font = "700 8px Arial, Helvetica, sans-serif";
-    context.fillText("DISCOVER · E", x, y + 28);
+    context.fillText(
+      gameState.activeMode === "COOP" ? "DISCOVER · E / R" : "DISCOVER · E",
+      x,
+      y + 28,
+    );
     context.restore();
   }
 
@@ -5526,9 +6357,22 @@
     activateAudio,
     playAudioCue,
     resetProgress,
-    getBestScore: () => bestScore,
-    getBestStars: (levelId) =>
-      gameState.statistics.bestPerformanceByLevel[levelId]?.stars || 0,
+    getBestScore: () =>
+      gameState.activeMode === "COOP"
+        ? gameState.cooperativeProgress.bestScore
+        : gameState.activeMode === "PRACTICE"
+          ? 0
+          : bestScore,
+    getBestStars: (levelId, mode = gameState.selectedGameMode) =>
+      mode === "COOP"
+        ? gameState.cooperativeProgress.bestStarsByLevel[levelId] || 0
+        : mode === "PRACTICE"
+          ? 0
+          : gameState.statistics.bestPerformanceByLevel[levelId]?.stars || 0,
+    isLevelAvailable,
+    selectGameMode,
+    getCooperativeDashboard,
+    sendTeamMessage,
     setAdaptiveDifficultyEnabled,
     getAdaptiveSupportTier,
     getPerformanceSummary,

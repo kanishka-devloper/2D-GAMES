@@ -73,6 +73,15 @@
                   FIELD LOG
                 </button>
                 <button
+                  id="teamDashboardButton"
+                  class="hud-button team-dashboard-button"
+                  type="button"
+                  data-action="open-team-dashboard"
+                  hidden
+                >
+                  TEAM
+                </button>
+                <button
                   id="pauseButton"
                   class="hud-button primary-button"
                   type="button"
@@ -92,6 +101,17 @@
                 </button>
               </div>
             </header>
+
+            <div
+              id="cooperativeStatusBanner"
+              class="cooperative-status-banner hud-panel"
+              role="status"
+              aria-live="polite"
+              hidden
+            >
+              <strong id="cooperativeTurnLabel">PLAYER 1'S TURN</strong>
+              <span id="cooperativeMissionProgress"></span>
+            </div>
 
             <aside class="hud-column hud-left" aria-label="Reef system status">
               <section id="pressurePanel" class="hud-panel data-panel pressure-panel">
@@ -222,6 +242,70 @@
               </section>
             </div>
 
+            <dialog
+              id="teamDashboardDialog"
+              class="team-dashboard-dialog"
+              aria-labelledby="teamDashboardTitle"
+            >
+              <div class="team-dashboard-content">
+                <header class="team-dashboard-header">
+                  <div>
+                    <p class="dialog-kicker">LOCAL CO-OP // SHARED REEF RUN</p>
+                    <h2 id="teamDashboardTitle">TEAM PROGRESS</h2>
+                  </div>
+                  <button
+                    class="journal-close-button"
+                    type="button"
+                    data-action="close-team-dashboard"
+                    aria-label="Close team progress"
+                  >
+                    ×
+                  </button>
+                </header>
+                <div class="team-player-grid">
+                  <article class="team-player-card" data-player="1">
+                    <span class="screen-eyebrow">PLAYER 1 · ARROWS / ENTER</span>
+                    <strong id="teamPlayerOneProgress">0 CONNECTIONS</strong>
+                    <span id="teamPlayerOneLifetime">0 TOTAL CONNECTIONS</span>
+                  </article>
+                  <article class="team-player-card" data-player="2">
+                    <span class="screen-eyebrow">PLAYER 2 · WASD / F</span>
+                    <strong id="teamPlayerTwoProgress">0 CONNECTIONS</strong>
+                    <span id="teamPlayerTwoLifetime">0 TOTAL CONNECTIONS</span>
+                  </article>
+                </div>
+                <dl class="team-shared-stats">
+                  <div><dt>SHARED MISSION</dt><dd id="teamMissionStatus">—</dd></div>
+                  <div><dt>TEAM SCORE</dt><dd id="teamScoreValue">0</dd></div>
+                  <div><dt>REEF DISCOVERIES</dt><dd id="teamDiscoveryCount">0 / 5</dd></div>
+                  <div><dt>CHALLENGES COMPLETED</dt><dd id="teamChallengeCount">0</dd></div>
+                  <div><dt>TEAM CHALLENGE</dt><dd id="teamChallengeStatus">—</dd></div>
+                  <div><dt>SECTORS RESTORED</dt><dd id="teamSectorCount">0 / 5</dd></div>
+                </dl>
+                <section class="team-achievement-section" aria-labelledby="teamAchievementTitle">
+                  <h3 id="teamAchievementTitle">CO-OP ACHIEVEMENTS</h3>
+                  <ul id="teamAchievementList" class="team-achievement-list"></ul>
+                </section>
+                <section class="team-communication" aria-labelledby="teamCommunicationTitle">
+                  <h3 id="teamCommunicationTitle">QUICK MESSAGES</h3>
+                  <div class="team-message-buttons">
+                    <button class="screen-button" type="button" data-action="send-team-message" data-message-id="explore">LET'S EXPLORE!</button>
+                    <button class="screen-button" type="button" data-action="send-team-message" data-message-id="progress">MISSION PROGRESS!</button>
+                    <button class="screen-button" type="button" data-action="send-team-message" data-message-id="found">I FOUND SOMETHING!</button>
+                    <button class="screen-button" type="button" data-action="send-team-message" data-message-id="solve">LET'S SOLVE THIS!</button>
+                    <button class="screen-button" type="button" data-action="send-team-message" data-message-id="completed">CHALLENGE COMPLETED!</button>
+                  </div>
+                  <p id="teamMessageStatus" class="team-message-status" aria-live="polite"></p>
+                  <p>Predefined local messages only. This mode does not connect to other devices.</p>
+                </section>
+                <div class="dialog-actions">
+                  <button class="screen-button screen-button-primary" type="button" data-action="close-team-dashboard">
+                    CLOSE TEAM PROGRESS
+                  </button>
+                </div>
+              </div>
+            </dialog>
+
             <section
               id="missionResultOverlay"
               class="mission-result-overlay"
@@ -238,6 +322,16 @@
                 <section id="missionStoryTransition" class="mission-story-transition" hidden>
                   <p id="missionStoryTransitionText"></p>
                   <p id="missionSideMissionSummary"></p>
+                </section>
+                <section
+                  id="cooperativeResultSummary"
+                  class="cooperative-result-summary"
+                  hidden
+                  aria-live="polite"
+                >
+                  <p id="cooperativeResultMission"></p>
+                  <p id="cooperativeResultChallenge"></p>
+                  <p id="cooperativeResultPlayers"></p>
                 </section>
                 <div id="missionStarRating" class="mission-star-rating" aria-label="No star rating" hidden>
                   <span id="missionStars" aria-hidden="true">☆☆☆</span>
@@ -313,6 +407,9 @@
                 <button class="screen-button" type="button" data-action="open-level-select">
                   LEVEL SELECT
                 </button>
+                <button class="screen-button" type="button" data-action="open-game-modes">
+                  GAME MODES
+                </button>
                 <button class="screen-button daily-menu-button" type="button" data-action="open-daily-challenge">
                   DAILY CHALLENGE
                   <small id="dailyMenuStatus">TODAY'S REEF ROUTE</small>
@@ -346,6 +443,52 @@
                 </button>
               </div>
             </div>
+          </section>
+
+          <section
+            id="gameModeScreen"
+            class="app-screen sub-screen game-mode-screen"
+            aria-labelledby="gameModeTitle"
+            hidden
+          >
+            <header class="screen-topbar">
+              <button class="back-button" type="button" data-action="back">
+                <span aria-hidden="true">←</span> MAIN MENU
+              </button>
+              <div class="screen-heading">
+                <p class="screen-eyebrow">REEF OPERATIONS // SELECT A MODE</p>
+                <h2 id="gameModeTitle">CHOOSE YOUR DIVE</h2>
+                <p>Pick a saved campaign, a shared local run, or a no-save practice dive.</p>
+              </div>
+              <span class="screen-count"><strong>03</strong> MODES</span>
+            </header>
+            <div class="game-mode-grid">
+              <article class="game-mode-card hud-panel">
+                <span class="screen-eyebrow">INDIVIDUAL PROGRESSION</span>
+                <h3>SINGLE PLAYER</h3>
+                <p>Continue the five-sector campaign. Your unlocks, stars, story records, and achievements stay in the campaign save.</p>
+                <button class="screen-button screen-button-primary" type="button" data-action="select-game-mode" data-mode="CAMPAIGN">
+                  SELECT SINGLE PLAYER
+                </button>
+              </article>
+              <article class="game-mode-card hud-panel">
+                <span class="screen-eyebrow">TWO PLAYERS · ONE KEYBOARD</span>
+                <h3>LOCAL CO-OP</h3>
+                <p>Take alternating turns on one shared puzzle. Player 1 uses Arrow keys + Enter; Player 2 uses WASD + F.</p>
+                <button class="screen-button screen-button-primary" type="button" data-action="select-game-mode" data-mode="COOP">
+                  SELECT LOCAL CO-OP
+                </button>
+              </article>
+              <article class="game-mode-card hud-panel">
+                <span class="screen-eyebrow">NO PROGRESSION CHANGES</span>
+                <h3>PRACTICE</h3>
+                <p>Explore any of the five existing puzzles. Practice attempts do not change campaign or cooperative saves.</p>
+                <button class="screen-button screen-button-primary" type="button" data-action="select-game-mode" data-mode="PRACTICE">
+                  SELECT PRACTICE
+                </button>
+              </article>
+            </div>
+            <p class="game-mode-note">Local co-op uses this browser and keyboard only; it is not online multiplayer.</p>
           </section>
 
           <section
@@ -403,7 +546,7 @@
               <div class="screen-heading">
                 <p class="screen-eyebrow">DIVE ARCHIVE // FIVE SECTORS</p>
                 <h2 id="levelSelectTitle">SELECT A DIVE SITE</h2>
-                <p>Choose an unlocked sector to begin your mission.</p>
+                <p id="levelSelectDescription">Choose an unlocked sector to begin your mission.</p>
               </div>
               <span class="screen-count"><strong>05</strong> SECTORS</span>
             </header>

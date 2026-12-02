@@ -5,7 +5,10 @@
   const elements = {
     gameplayHud: document.getElementById("gameplayHud"),
     mainMenuScreen: document.getElementById("mainMenuScreen"),
+    gameModeScreen: document.getElementById("gameModeScreen"),
     levelSelectScreen: document.getElementById("levelSelectScreen"),
+    levelSelectTitle: document.getElementById("levelSelectTitle"),
+    levelSelectDescription: document.getElementById("levelSelectDescription"),
     dailyChallengeScreen: document.getElementById("dailyChallengeScreen"),
     levelCards: document.getElementById("levelCards"),
     dailyMenuStatus: document.getElementById("dailyMenuStatus"),
@@ -122,6 +125,27 @@
     comboStatus: document.getElementById("comboStatus"),
     pauseOverlay: document.getElementById("pauseOverlay"),
     pauseLevelInfo: document.getElementById("pauseLevelInfo"),
+    teamDashboardButton: document.getElementById("teamDashboardButton"),
+    cooperativeStatusBanner: document.getElementById(
+      "cooperativeStatusBanner",
+    ),
+    cooperativeTurnLabel: document.getElementById("cooperativeTurnLabel"),
+    cooperativeMissionProgress: document.getElementById(
+      "cooperativeMissionProgress",
+    ),
+    teamDashboardDialog: document.getElementById("teamDashboardDialog"),
+    teamPlayerOneProgress: document.getElementById("teamPlayerOneProgress"),
+    teamPlayerOneLifetime: document.getElementById("teamPlayerOneLifetime"),
+    teamPlayerTwoProgress: document.getElementById("teamPlayerTwoProgress"),
+    teamPlayerTwoLifetime: document.getElementById("teamPlayerTwoLifetime"),
+    teamMissionStatus: document.getElementById("teamMissionStatus"),
+    teamScoreValue: document.getElementById("teamScoreValue"),
+    teamDiscoveryCount: document.getElementById("teamDiscoveryCount"),
+    teamChallengeCount: document.getElementById("teamChallengeCount"),
+    teamChallengeStatus: document.getElementById("teamChallengeStatus"),
+    teamSectorCount: document.getElementById("teamSectorCount"),
+    teamAchievementList: document.getElementById("teamAchievementList"),
+    teamMessageStatus: document.getElementById("teamMessageStatus"),
     resultOverlay: document.getElementById("missionResultOverlay"),
     resultSigil: document.getElementById("missionResultSigil"),
     resultKicker: document.getElementById("missionResultKicker"),
@@ -132,6 +156,18 @@
     ),
     resultStoryTransitionText: document.getElementById(
       "missionStoryTransitionText",
+    ),
+    cooperativeResultSummary: document.getElementById(
+      "cooperativeResultSummary",
+    ),
+    cooperativeResultMission: document.getElementById(
+      "cooperativeResultMission",
+    ),
+    cooperativeResultChallenge: document.getElementById(
+      "cooperativeResultChallenge",
+    ),
+    cooperativeResultPlayers: document.getElementById(
+      "cooperativeResultPlayers",
     ),
     resultSideMissionSummary: document.getElementById(
       "missionSideMissionSummary",
@@ -176,6 +212,9 @@
     "near-completion": "The reef network is nearly stable.",
     "discovery-found": "A reef discovery has been logged.",
     "mission-reward": "Optional mission reward earned.",
+    "team-turn": "It is not this player's turn.",
+    "team-result": "Cooperative result updated.",
+    "team-message": "A teammate sent a quick message.",
   };
   const notificationTimeouts = new WeakMap();
   let lastScreen = game.state.currentScreen;
@@ -188,6 +227,8 @@
   let progressDashboardSignature = "";
   let dailyPresentationSignature = "";
   let journalResumesDive = false;
+  let teamDashboardResumesDive = false;
+  let teamAchievementSignature = "";
   let previousMenuScreen = game.screens.MAIN_MENU;
 
   function setText(element, value) {
@@ -202,7 +243,13 @@
   }
 
   function updateLevelSelector() {
-    const signature = game.state.unlockedLevels.join(",");
+    const mode =
+      ["COOP", "PRACTICE"].includes(game.state.activeMode)
+        ? game.state.activeMode
+        : game.state.selectedGameMode;
+    const signature = `${mode}|${game.levels
+      .map((level) => game.isLevelAvailable(level.id, mode))
+      .join(",")}`;
     if (signature !== unlockedSignature) {
       unlockedSignature = signature;
       elements.levelSelect.replaceChildren();
@@ -211,7 +258,7 @@
         const option = document.createElement("option");
         option.value = String(level.id);
         option.textContent = `${String(level.id).padStart(2, "0")} · ${level.name}`;
-        option.disabled = !game.state.unlockedLevels.includes(level.id);
+        option.disabled = !game.isLevelAvailable(level.id, mode);
         elements.levelSelect.append(option);
       }
     }
@@ -220,12 +267,35 @@
     if (elements.levelSelect.value !== selectedLevel) {
       elements.levelSelect.value = selectedLevel;
     }
+    if (game.state.currentScreen === game.screens.LEVEL_SELECT) {
+      const modeDetails = {
+        CAMPAIGN: [
+          "SELECT A DIVE SITE",
+          "Choose an unlocked campaign sector. Your existing single-player progress is preserved.",
+        ],
+        COOP: [
+          "CHOOSE TEAM SECTOR",
+          "Choose a cooperative sector unlocked by your shared local team progress.",
+        ],
+        PRACTICE: [
+          "PRACTICE ANY SECTOR",
+          "All five puzzles are open. Practice does not save progression or performance.",
+        ],
+      }[game.state.selectedGameMode];
+      setText(elements.levelSelectTitle, modeDetails[0]);
+      setText(elements.levelSelectDescription, modeDetails[1]);
+    }
   }
 
   function renderLevelCard(level) {
-    const completed = game.state.completedLevels.includes(level.id);
-    const locked = !game.state.unlockedLevels.includes(level.id);
-    const stars = game.getBestStars(level.id);
+    const mode = game.state.selectedGameMode;
+    const available = game.isLevelAvailable(level.id, mode);
+    const completed =
+      mode === "COOP"
+        ? game.state.cooperativeProgress.completedLevels.includes(level.id)
+        : mode === "CAMPAIGN" && game.state.completedLevels.includes(level.id);
+    const locked = !available;
+    const stars = game.getBestStars(level.id, mode);
     const card = document.createElement("button");
     card.type = "button";
     card.className = "level-card";
@@ -234,7 +304,7 @@
     card.setAttribute("aria-disabled", String(locked));
     card.setAttribute(
       "aria-label",
-      `Level ${level.id}, ${level.name}, ${locked ? "locked" : completed ? "completed" : "available"}, best rating ${stars} of 3 stars`,
+      `Level ${level.id}, ${level.name}, ${locked ? "locked" : completed ? "completed" : "available"} in ${mode.toLowerCase()} mode, best rating ${stars} of 3 stars`,
     );
 
     const top = document.createElement("span");
@@ -252,7 +322,13 @@
     }`;
     statusIcon.setAttribute("aria-hidden", "true");
     const statusText = document.createElement("span");
-    statusText.textContent = locked ? "LOCKED" : completed ? "COMPLETED" : "AVAILABLE";
+    statusText.textContent = locked
+      ? "LOCKED"
+      : mode === "PRACTICE"
+        ? "PRACTICE"
+        : completed
+          ? "COMPLETED"
+          : "AVAILABLE";
     status.append(statusIcon, statusText);
     top.append(number, status);
 
@@ -288,6 +364,8 @@
     action.className = "level-card-action";
     action.textContent = locked
       ? "DIVE SITE LOCKED"
+      : mode === "PRACTICE"
+        ? "PRACTICE SECTOR"
       : completed
         ? "REPLAY SECTOR"
         : "BEGIN DIVE";
@@ -302,9 +380,15 @@
 
   function updateLevelCards() {
     const signature = [
+      game.state.selectedGameMode,
       game.state.unlockedLevels.join(","),
       game.state.completedLevels.join(","),
-      game.levels.map((level) => game.getBestStars(level.id)).join(","),
+      game.state.cooperativeProgress.completedLevels.join(","),
+      game.levels
+        .map((level) =>
+          game.getBestStars(level.id, game.state.selectedGameMode),
+        )
+        .join(","),
     ].join("|");
     if (signature === cardSignature) {
       return;
@@ -576,9 +660,17 @@
     setText(elements.levelNumber, String(level.id).padStart(2, "0"));
     setText(elements.levelName, level.name);
     setText(elements.levelDifficulty, level.difficulty.toUpperCase());
+    const modeLabel =
+      game.state.activeMode === "COOP"
+        ? `LOCAL CO-OP · ${game.state.activeDifficultyMode}`
+        : game.state.activeMode === "PRACTICE"
+          ? `PRACTICE · ${game.state.activeDifficultyMode}`
+          : game.state.activeMode === "DAILY"
+            ? `DAILY · ${game.state.activeDifficultyMode}`
+            : game.state.activeDifficultyMode || game.state.difficultyMode;
     setText(
       elements.activeModeBadge,
-      game.state.activeDifficultyMode || game.state.difficultyMode,
+      modeLabel,
     );
     const adaptiveAdjustments = [];
     if (game.state.activeAdaptiveTimerPercent > 0) {
@@ -917,7 +1009,8 @@
     setText(elements.soundButton, state.soundEnabled ? "SOUND ON" : "SOUND OFF");
     elements.pauseOverlay.hidden =
       state.currentScreen !== game.screens.PAUSED ||
-      elements.journalDialog.open;
+      elements.journalDialog.open ||
+      elements.teamDashboardDialog.open;
     const level = getCurrentLevel();
     setText(
       elements.pauseLevelInfo,
@@ -947,6 +1040,103 @@
     setText(elements.pauseMasterVolumeValue, `${volumePercent}%`);
     if (elements.displayScale.value !== String(state.displayScale)) {
       elements.displayScale.value = String(state.displayScale);
+    }
+  }
+
+  function updateCooperativeDashboard() {
+    const isCooperative = game.state.activeMode === "COOP";
+    elements.teamDashboardButton.hidden = !isCooperative;
+    const showTurnBanner =
+      isCooperative &&
+      [game.screens.PLAYING, game.screens.PAUSED].includes(
+        game.state.currentScreen,
+      );
+    elements.cooperativeStatusBanner.hidden = !showTurnBanner;
+    if (!isCooperative) {
+      return;
+    }
+
+    const summary = game.getCooperativeDashboard();
+    const playerOne = summary.players[0];
+    const playerTwo = summary.players[1];
+    setText(
+      elements.cooperativeTurnLabel,
+      `PLAYER ${summary.currentPlayer}'S TURN · ${summary.currentPlayer === 1 ? "ARROWS + ENTER" : "WASD + F"}`,
+    );
+    setText(
+      elements.cooperativeMissionProgress,
+      summary.mission
+        ? `${summary.mission.title} · ${summary.mission.progress}`
+        : "TEAM MISSION UNAVAILABLE",
+    );
+    setText(
+      elements.teamPlayerOneProgress,
+      `${playerOne.connections} CONNECTIONS · ${playerOne.invalidConnections} ERRORS · ${playerOne.hintsUsed} HINTS`,
+    );
+    setText(
+      elements.teamPlayerOneLifetime,
+      `${playerOne.totalConnections} TOTAL CONNECTIONS`,
+    );
+    setText(
+      elements.teamPlayerTwoProgress,
+      `${playerTwo.connections} CONNECTIONS · ${playerTwo.invalidConnections} ERRORS · ${playerTwo.hintsUsed} HINTS`,
+    );
+    setText(
+      elements.teamPlayerTwoLifetime,
+      `${playerTwo.totalConnections} TOTAL CONNECTIONS`,
+    );
+    for (const card of elements.teamDashboardDialog.querySelectorAll(
+      ".team-player-card",
+    )) {
+      card.classList.toggle(
+        "is-active",
+        Number(card.dataset.player) === summary.currentPlayer,
+      );
+    }
+    setText(
+      elements.teamMissionStatus,
+      summary.mission
+        ? `${summary.mission.title} · ${summary.mission.completed ? "COMPLETED" : summary.mission.progress}`
+        : "No mission available",
+    );
+    setText(elements.teamScoreValue, summary.teamScore);
+    setText(
+      elements.teamDiscoveryCount,
+      `${summary.discoveriesFound} / ${summary.totalDiscoveries}`,
+    );
+    setText(elements.teamChallengeCount, summary.challengesCompleted);
+    setText(
+      elements.teamChallengeStatus,
+      summary.challenge
+        ? `${summary.challenge.title} · ${summary.challenge.progress}`
+        : "No challenge available",
+    );
+    setText(
+      elements.teamSectorCount,
+      `${summary.completedLevels} / ${summary.totalLevels}`,
+    );
+
+    const signature = summary.achievements
+      .map(({ id, earned }) => `${id}:${earned}`)
+      .join("|");
+    if (signature !== teamAchievementSignature) {
+      teamAchievementSignature = signature;
+      elements.teamAchievementList.replaceChildren(
+        ...summary.achievements.map((achievement) => {
+          const item = document.createElement("li");
+          item.classList.toggle("is-earned", achievement.earned);
+          const copy = document.createElement("div");
+          const title = document.createElement("strong");
+          title.textContent = achievement.title;
+          const description = document.createElement("div");
+          description.textContent = achievement.description;
+          copy.append(title, description);
+          const status = document.createElement("span");
+          status.textContent = achievement.earned ? "EARNED" : "LOCKED";
+          item.append(copy, status);
+          return item;
+        }),
+      );
     }
   }
 
@@ -1060,13 +1250,25 @@
         ),
       );
     }
+    missions.append(
+      createJournalMission(
+        `CO-OP · ${entry.cooperativeMission.title}`,
+        `${entry.cooperativeMission.description} Team reward: +${entry.cooperativeMission.reward} score.`,
+        entry.cooperativeMission.status,
+      ),
+      createJournalMission(
+        `TEAM CHALLENGE · ${entry.cooperativeChallenge.title}`,
+        `${entry.cooperativeChallenge.description} Team reward: +${entry.cooperativeChallenge.reward} score.`,
+        entry.cooperativeChallenge.status,
+      ),
+    );
 
     const discovery = document.createElement("div");
     discovery.className = "journal-discovery";
     discovery.dataset.found = String(entry.discovery.found);
     const discoveryHeading = document.createElement("strong");
     discoveryHeading.textContent = entry.discovery.found
-      ? `DISCOVERY LOGGED · ${entry.discovery.title}`
+      ? `${entry.discovery.foundByTeam ? "TEAM " : ""}DISCOVERY LOGGED · ${entry.discovery.title}`
       : entry.unlocked
         ? "UNDISCOVERED SIGNAL"
         : "DISCOVERY SEALED";
@@ -1081,7 +1283,7 @@
     const summary = game.getCampaignSummary();
     setText(
       elements.journalCampaignSummary,
-      `${summary.levelsCompleted}/5 sectors restored · ${summary.totalMissionsCompleted} missions complete · ${summary.discoveriesFound}/${summary.totalDiscoveries} records found · ${summary.bestStars}/${summary.totalBestStars} best stars`,
+      `${summary.levelsCompleted}/5 campaign sectors · ${summary.totalMissionsCompleted} campaign missions · ${summary.cooperativeMissionsCompleted}/5 team missions · ${summary.cooperativeChallengesCompleted}/5 team challenges · ${summary.discoveriesFound}/${summary.totalDiscoveries} campaign records · ${summary.bestStars}/${summary.totalBestStars} best stars`,
     );
     const entries = game.getCampaignJournal().map(renderJournalEntry);
     elements.journalEntries.replaceChildren(...entries);
@@ -1125,6 +1327,7 @@
 
     elements.gameplayHud.hidden = !gameScreens.includes(screen);
     elements.mainMenuScreen.hidden = screen !== game.screens.MAIN_MENU;
+    elements.gameModeScreen.hidden = screen !== game.screens.GAME_MODE_SELECT;
     elements.storyIntroScreen.hidden = screen !== game.screens.STORY_INTRO;
     elements.levelSelectScreen.hidden = screen !== game.screens.LEVEL_SELECT;
     elements.dailyChallengeScreen.hidden =
@@ -1141,16 +1344,28 @@
     const isDailyComplete = screen === game.screens.DAILY_COMPLETE;
     const isGameOver = screen === game.screens.GAME_OVER;
     const isVictory = screen === game.screens.FINAL_VICTORY;
+    const isCooperative = game.state.activeMode === "COOP";
+    const isPractice = game.state.activeMode === "PRACTICE";
+    const isCampaignStoryResult =
+      !isCooperative &&
+      !isPractice &&
+      (isComplete || isVictory);
+    const isCooperativeResult =
+      isCooperative && (isComplete || isVictory || isGameOver);
     const visible = isComplete || isDailyComplete || isGameOver || isVictory;
     const level = getCurrentLevel();
     elements.resultOverlay.hidden = !visible;
-    elements.resultStoryTransition.hidden = !(isComplete || isVictory);
-    elements.campaignFinalSummary.hidden = !isVictory;
+    elements.resultStoryTransition.hidden = !isCampaignStoryResult;
+    elements.campaignFinalSummary.hidden = !isVictory || isCooperative;
+    elements.cooperativeResultSummary.hidden = !isCooperativeResult;
     elements.resultReplay.hidden = !(isComplete || isVictory);
+    const completionRecords = isCooperative
+      ? game.state.cooperativeProgress.completedLevels
+      : game.state.completedLevels;
     const allLevelsCompleted =
       isVictory &&
       game.levels.every((candidate) =>
-        game.state.completedLevels.includes(candidate.id),
+        completionRecords.includes(candidate.id),
       );
     elements.resultCompletionStatus.hidden = !allLevelsCompleted;
     elements.missionStarRating.hidden = !(isComplete || isDailyComplete);
@@ -1168,7 +1383,7 @@
     }
     if (isVictory) {
       for (const indicator of elements.resultCompletionLevels) {
-        const completed = game.state.completedLevels.includes(
+        const completed = completionRecords.includes(
           Number(indicator.dataset.completionLevel),
         );
         indicator.classList.toggle("is-complete", completed);
@@ -1182,8 +1397,10 @@
       return;
     }
 
-    const story = game.getStoryBriefing(level.id);
-    if (isComplete || isVictory) {
+    const story = isCampaignStoryResult
+      ? game.getStoryBriefing(level.id)
+      : null;
+    if (isCampaignStoryResult) {
       setText(
         elements.resultStoryTransitionText,
         isVictory
@@ -1198,7 +1415,7 @@
         `${completedSideMissions.length}/${story.sideMissions.length} optional missions completed in this sector.`,
       );
     }
-    if (isVictory) {
+    if (isVictory && !isCooperative) {
       const summary = game.getCampaignSummary();
       setText(
         elements.campaignFinalSummaryText,
@@ -1216,8 +1433,32 @@
       );
     }
 
+    if (isCooperativeResult) {
+      const team = game.getCooperativeDashboard();
+      const result = game.state.cooperativeRun?.result;
+      const teamPlayers = result?.players || team.players;
+      setText(
+        elements.cooperativeResultMission,
+        result
+          ? `TEAM MISSION · ${result.mission.completed ? "COMPLETE" : "NOT MET"} · ${result.mission.title}${result.mission.rewardAwarded ? ` · +${result.mission.reward} POINTS` : ""}`
+          : `TEAM MISSION · ${team.mission?.title || "UNAVAILABLE"} · ${team.mission?.progress || "IN PROGRESS"}`,
+      );
+      setText(
+        elements.cooperativeResultChallenge,
+        result
+          ? `TEAM CHALLENGE · ${result.challenge.completed ? "COMPLETE" : "NOT MET"} · ${result.challenge.title}${result.challenge.rewardAwarded ? ` · +${result.challenge.reward} POINTS` : ""}`
+          : `TEAM CHALLENGE · ${team.challenge?.title || "UNAVAILABLE"} · RETRY TO COMPLETE`,
+      );
+      setText(
+        elements.cooperativeResultPlayers,
+        `PLAYER 1 · ${teamPlayers[0].connections} CONNECTIONS · PLAYER 2 · ${teamPlayers[1].connections} CONNECTIONS · ${game.state.cooperativeRun?.invalidConnections || 0} TEAM ERRORS`,
+      );
+    }
+
     elements.resultOverlay.dataset.result = isVictory
-      ? "victory"
+      ? isCooperative
+        ? "cooperative-victory"
+        : "victory"
       : isGameOver
         ? "failure"
         : "complete";
@@ -1225,7 +1466,15 @@
     setText(
       elements.resultKicker,
       isVictory
-        ? "REEF NETWORK RESTORED"
+        ? isCooperative
+          ? "TEAM REEF RESTORED"
+          : "REEF NETWORK RESTORED"
+        : isCooperative
+          ? isGameOver
+            ? "CO-OP DIVE // RETRY"
+            : "LOCAL CO-OP // TEAM REPORT"
+        : isPractice
+          ? "PRACTICE DIVE // NO SAVE"
         : isDailyComplete
           ? "DAILY SYSTEM // COMPLETE"
         : isGameOver
@@ -1235,7 +1484,15 @@
     setText(
       elements.resultTitle,
       isVictory
-        ? "FINAL VICTORY"
+        ? isCooperative
+          ? "CO-OP VICTORY"
+          : "FINAL VICTORY"
+        : isCooperative
+          ? isGameOver
+            ? "TEAM DIVE FAILED"
+            : "TEAM SECTOR COMPLETE"
+        : isPractice
+          ? "PRACTICE COMPLETE"
         : isDailyComplete
           ? "DAILY DIVE COMPLETE"
           : isGameOver
@@ -1245,7 +1502,15 @@
     setText(
       elements.resultMessage,
       isVictory
-        ? "All five sectors are restored. The reef network is stable, and the story reaches its conclusion."
+        ? isCooperative
+          ? "All five sectors are restored by your local team. Cooperative progress is saved separately from the campaign."
+          : "All five sectors are restored. The reef network is stable, and the story reaches its conclusion."
+        : isCooperative
+          ? isGameOver
+            ? "The shared dive failed. Retry together; your campaign progress remains untouched."
+            : "The shared puzzle is complete. Team progress and rewards remain separate from the single-player campaign."
+        : isPractice
+          ? "Practice complete. This run did not change campaign or cooperative progress."
         : isDailyComplete
           ? game.state.activeChallengeResult?.completed
             ? `Today's seeded challenge is complete. ${game.state.activeChallengeResult.rewardAwarded ? `Bonus objective complete: ${game.state.activeChallengeResult.title} (+${game.state.activeChallengeResult.reward} points).` : "The bonus objective was already claimed today."} Campaign unlocks remain unchanged.`
@@ -1262,9 +1527,17 @@
     setText(
       elements.resultPrimary,
       isComplete
-        ? "NEXT SECTOR"
+          ? isCooperative
+            ? "NEXT TEAM SECTOR"
+            : isPractice
+              ? level.id < game.levels.length
+                ? "NEXT PRACTICE SECTOR"
+                : "REPLAY PRACTICE"
+            : "NEXT SECTOR"
         : isVictory
-          ? "RESTART GAME"
+            ? isCooperative
+              ? "RESTART CO-OP"
+              : "RESTART GAME"
           : isDailyComplete
             ? "REPLAY DAILY DIVE"
             : isGameOver && game.state.activeMode === "DAILY"
@@ -1273,7 +1546,13 @@
     );
     setText(
       elements.resultReplay,
-      isVictory ? "REPLAY FINAL SECTOR" : "REPLAY SECTOR",
+      isCooperative
+        ? "REPLAY TEAM SECTOR"
+        : isPractice
+          ? "REPLAY PRACTICE"
+          : isVictory
+            ? "REPLAY FINAL SECTOR"
+            : "REPLAY SECTOR",
     );
   }
 
@@ -1289,10 +1568,16 @@
       notify(
         "level-completion",
         screen === game.screens.FINAL_VICTORY
-          ? "All five reef sectors are stable. Final victory!"
+          ? game.state.activeMode === "COOP"
+            ? "All five co-op sectors are stable. Team victory!"
+            : "All five reef sectors are stable. Final victory!"
           : screen === game.screens.DAILY_COMPLETE
             ? "Daily challenge complete. Your campaign progress is unchanged."
-          : `${level.name} complete. The next level is unlocked.`,
+          : game.state.activeMode === "COOP"
+            ? `${level.name} complete. Team progress is saved separately.`
+          : game.state.activeMode === "PRACTICE"
+            ? `${level.name} practice complete. No progression was saved.`
+            : `${level.name} complete. The next level is unlocked.`,
       );
     }
     lastScreen = screen;
@@ -1307,7 +1592,18 @@
     notification.className = "game-notification";
     notification.dataset.type = type;
     notification.setAttribute("role", "status");
-    notification.textContent = message || notificationDefaults[type];
+    if (type === "team-message") {
+      const copy = document.createElement("span");
+      copy.textContent = message || notificationDefaults[type];
+      const dismiss = document.createElement("button");
+      dismiss.type = "button";
+      dismiss.className = "team-message-dismiss";
+      dismiss.setAttribute("aria-label", "Dismiss quick message");
+      dismiss.textContent = "×";
+      notification.append(copy, dismiss);
+    } else {
+      notification.textContent = message || notificationDefaults[type];
+    }
 
     while (elements.notifications.children.length >= 3) {
       const oldest = elements.notifications.firstElementChild;
@@ -1356,6 +1652,27 @@
     game.showScreen(target);
   }
 
+  function openTeamDashboard() {
+    if (
+      game.state.activeMode !== "COOP" ||
+      elements.teamDashboardDialog.open
+    ) {
+      return;
+    }
+
+    teamDashboardResumesDive =
+      game.state.currentScreen === game.screens.PLAYING &&
+      game.pauseGame();
+    elements.teamDashboardDialog.showModal();
+    update();
+  }
+
+  function closeTeamDashboard() {
+    if (elements.teamDashboardDialog.open) {
+      elements.teamDashboardDialog.close();
+    }
+  }
+
   function handleAction(action, button) {
     switch (action) {
       case "play-game":
@@ -1363,6 +1680,14 @@
         break;
       case "open-level-select":
         navigateTo(game.screens.LEVEL_SELECT);
+        break;
+      case "open-game-modes":
+        navigateTo(game.screens.GAME_MODE_SELECT);
+        break;
+      case "select-game-mode":
+        if (game.selectGameMode(button.dataset.mode)) {
+          cardSignature = "";
+        }
         break;
       case "open-daily-challenge":
         navigateTo(game.screens.DAILY_CHALLENGE);
@@ -1378,6 +1703,20 @@
         break;
       case "open-journal":
         openJournal();
+        break;
+      case "open-team-dashboard":
+        openTeamDashboard();
+        break;
+      case "close-team-dashboard":
+        closeTeamDashboard();
+        break;
+      case "send-team-message":
+        if (game.sendTeamMessage(button.dataset.messageId)) {
+          setText(
+            elements.teamMessageStatus,
+            `Sent: ${button.textContent.trim()}`,
+          );
+        }
         break;
       case "open-credits":
         navigateTo(game.screens.CREDITS);
@@ -1408,9 +1747,21 @@
         ) {
           game.startDailyChallenge();
         } else if (game.state.currentScreen === game.screens.LEVEL_COMPLETE) {
-          game.startLevel(game.state.currentLevel + 1);
+          if (game.state.activeMode === "COOP") {
+            game.startLevel(game.state.currentLevel + 1, "COOP");
+          } else if (game.state.activeMode === "PRACTICE") {
+            game.startLevel(
+              Math.min(game.state.currentLevel + 1, game.levels.length),
+              "PRACTICE",
+            );
+          } else {
+            game.startLevel(game.state.currentLevel + 1);
+          }
         } else if (game.state.currentScreen === game.screens.FINAL_VICTORY) {
-          game.startLevel(1);
+          game.startLevel(
+            1,
+            game.state.activeMode === "COOP" ? "COOP" : "CAMPAIGN",
+          );
         } else if (game.state.currentScreen === game.screens.GAME_OVER) {
           game.resetLevel();
         } else {
@@ -1419,7 +1770,16 @@
         break;
       case "continue-result":
         if (game.state.currentScreen === game.screens.LEVEL_COMPLETE) {
-          game.startLevel(game.state.currentLevel + 1);
+          if (game.state.activeMode === "COOP") {
+            game.startLevel(game.state.currentLevel + 1, "COOP");
+          } else if (game.state.activeMode === "PRACTICE") {
+            game.startLevel(
+              Math.min(game.state.currentLevel + 1, game.levels.length),
+              "PRACTICE",
+            );
+          } else {
+            game.startLevel(game.state.currentLevel + 1);
+          }
         } else if (game.state.currentScreen === game.screens.DAILY_COMPLETE) {
           game.startDailyChallenge();
         } else if (
@@ -1430,7 +1790,10 @@
         } else if (game.state.currentScreen === game.screens.GAME_OVER) {
           game.resetLevel();
         } else if (game.state.currentScreen === game.screens.FINAL_VICTORY) {
-          game.startLevel(1);
+          game.startLevel(
+            1,
+            game.state.activeMode === "COOP" ? "COOP" : "CAMPAIGN",
+          );
         } else {
           game.startLevel(game.state.currentLevel);
         }
@@ -1485,14 +1848,17 @@
         break;
       case "select-level": {
         const levelId = Number(button.dataset.levelId);
-        if (button.getAttribute("aria-disabled") === "true") {
+        const mode = game.state.selectedGameMode;
+        if (!game.isLevelAvailable(levelId, mode)) {
           const level = game.levels.find((candidate) => candidate.id === levelId);
           notify(
             "invalid-movement",
-            `Complete the previous sector before entering ${level.name}.`,
+            mode === "COOP"
+              ? `Complete the previous team sector before entering ${level.name}.`
+              : `Complete the previous campaign sector before entering ${level.name}.`,
           );
         } else {
-          game.startLevel(levelId);
+          game.startLevel(levelId, mode);
         }
         break;
       }
@@ -1516,6 +1882,28 @@
     }
     journalResumesDive = false;
     update();
+  });
+
+  elements.teamDashboardDialog.addEventListener("close", () => {
+    if (
+      teamDashboardResumesDive &&
+      game.state.currentScreen === game.screens.PAUSED
+    ) {
+      game.resumeGame();
+    }
+    teamDashboardResumesDive = false;
+    update();
+  });
+
+  elements.notifications.addEventListener("click", (event) => {
+    const dismiss = event.target.closest(".team-message-dismiss");
+    const notification = dismiss?.closest(".game-notification");
+    if (!notification) {
+      return;
+    }
+    window.clearTimeout(notificationTimeouts.get(notification));
+    notification.classList.remove("is-visible");
+    window.setTimeout(() => notification.remove(), 240);
   });
 
   elements.levelCards.addEventListener("click", (event) => {
@@ -1605,6 +1993,7 @@
     updateNodeInfo(level);
     updateRailInfo();
     updateControls();
+    updateCooperativeDashboard();
     updateDailyChallenge();
     updateScreenNotifications();
     updateLevelCards();
