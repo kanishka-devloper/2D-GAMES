@@ -53,6 +53,8 @@ select:focus-visible {
   width: 100%;
   height: 100%;
   background: #061b35;
+  touch-action: none;
+  user-select: none;
 }
 
 .game-hud {

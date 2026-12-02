@@ -5,6 +5,14 @@
   const HEIGHT = 720;
   const MAX_DELTA_TIME = 0.05;
   const PARTICLE_COUNT = 72;
+  const NODE_MOVE_AREA = Object.freeze({
+    left: 295,
+    right: 985,
+    top: 140,
+    bottom: 610,
+  });
+  const DRAG_THRESHOLD = 4;
+  const NODE_RETURN_SPEED = 720;
   const NODE_COUNTS = [8, 10, 12, 14, 16];
   const CHARGE_PALETTE = Object.freeze({
     CYAN: { color: "#53f5ff" },
@@ -58,6 +66,7 @@
   let currentNodes = [];
   let currentRails = [];
   let hoveredNodeId = null;
+  let dragSession = null;
   let pendingStartNodeId = null;
   let invalidNodeIds = new Set();
   let invalidHighlightTime = 0;
@@ -298,6 +307,7 @@
     gameState.selectedNode = null;
     currentNodes = level.nodeConfiguration.nodes.map(createNode);
     currentRails = createLevelRails(level, currentNodes);
+    dragSession = null;
     gameState.totalRails = currentRails.length;
     gameState.activeConnections = 0;
     gameState.connectionStartNodeId = null;
@@ -350,6 +360,7 @@
     gameState.selectedNode = null;
     currentNodes = [];
     currentRails = [];
+    dragSession = null;
     gameState.totalRails = 0;
     gameState.activeConnections = 0;
     gameState.connectionStartNodeId = null;
@@ -508,6 +519,7 @@
       }
     }
 
+    updateNodeMovement(frameTime);
     for (const rail of currentRails) {
       updateRail(rail, frameTime);
     }
@@ -533,6 +545,8 @@
       id: configuration.id,
       x: configuration.x,
       y: configuration.y,
+      currentPosition: { x: configuration.x, y: configuration.y },
+      originalPosition: { x: configuration.x, y: configuration.y },
       radius: Number.isFinite(configuration.radius) ? configuration.radius : 23,
       chargeType,
       color: palette.color,
@@ -543,6 +557,14 @@
         ? Math.min(1, Math.max(0, configuration.energyLevel))
         : 0.65,
       previousPosition: { x: configuration.x, y: configuration.y },
+      dragging: false,
+      dragInvalid: false,
+      dragOffset: { x: 0, y: 0 },
+      dragPath: [],
+      returnPath: [],
+      returning: false,
+      scale: 1,
+      releaseEffect: 0,
       pulsePhase: index * 0.83,
     };
   }
@@ -577,42 +599,76 @@
       );
     }
 
-    const dx = endNode.x - startNode.x;
-    const dy = endNode.y - startNode.y;
-    const distance = Math.hypot(dx, dy);
-    if (!distance) {
-      throw new Error(`Rail ${configuration.id || "unknown"} has zero length.`);
-    }
-
-    const directionX = dx / distance;
-    const directionY = dy / distance;
-    const startOffset = startNode.radius + 3;
-    const endOffset = endNode.radius + 3;
     const allowedChargeTypes = Array.isArray(configuration.allowedChargeTypes)
       ? configuration.allowedChargeTypes.map((charge) => String(charge).toUpperCase())
       : ALL_CHARGE_TYPES;
-
-    return {
+    const controlPoint = configuration.controlPoint
+      ? {
+          x: configuration.controlPoint.x,
+          y: configuration.controlPoint.y,
+        }
+      : null;
+    const rail = {
       id: configuration.id,
       startNodeId: configuration.startNodeId,
       endNodeId: configuration.endNodeId,
-      startX: startNode.x + directionX * startOffset,
-      startY: startNode.y + directionY * startOffset,
-      endX: endNode.x - directionX * endOffset,
-      endY: endNode.y - directionY * endOffset,
+      startX: 0,
+      startY: 0,
+      endX: 0,
+      endY: 0,
       width: Number.isFinite(configuration.width) ? configuration.width : 5,
       active: configuration.active === true,
       blocked: configuration.blocked === true,
       energyFlow: false,
       allowedChargeTypes,
-      controlPoint: configuration.controlPoint
+      controlPoint,
+      controlOffset: controlPoint
         ? {
-            x: configuration.controlPoint.x,
-            y: configuration.controlPoint.y,
+            x: controlPoint.x - (startNode.x + endNode.x) / 2,
+            y: controlPoint.y - (startNode.y + endNode.y) / 2,
           }
         : null,
       activationEffect: 0,
     };
+    updateRailGeometry(rail, nodesById);
+    return rail;
+  }
+
+  function updateRailGeometry(rail, nodesById) {
+    const startNode =
+      nodesById?.get(rail.startNodeId) ||
+      currentNodes.find((node) => node.id === rail.startNodeId);
+    const endNode =
+      nodesById?.get(rail.endNodeId) ||
+      currentNodes.find((node) => node.id === rail.endNodeId);
+    if (!startNode || !endNode) {
+      return false;
+    }
+
+    const dx = endNode.x - startNode.x;
+    const dy = endNode.y - startNode.y;
+    const distance = Math.hypot(dx, dy);
+    if (!distance) {
+      return false;
+    }
+
+    const directionX = dx / distance;
+    const directionY = dy / distance;
+    rail.startX =
+      startNode.x + directionX * (startNode.radius * startNode.scale + 3);
+    rail.startY =
+      startNode.y + directionY * (startNode.radius * startNode.scale + 3);
+    rail.endX =
+      endNode.x - directionX * (endNode.radius * endNode.scale + 3);
+    rail.endY =
+      endNode.y - directionY * (endNode.radius * endNode.scale + 3);
+    if (rail.controlOffset) {
+      rail.controlPoint.x =
+        (startNode.x + endNode.x) / 2 + rail.controlOffset.x;
+      rail.controlPoint.y =
+        (startNode.y + endNode.y) / 2 + rail.controlOffset.y;
+    }
+    return true;
   }
 
   function getRailById(railId) {
@@ -631,6 +687,7 @@
 
   function updateRail(rail, deltaTime) {
     rail.activationEffect = Math.max(0, rail.activationEffect - deltaTime);
+    updateRailGeometry(rail);
   }
 
   function updateNodeConnections() {
@@ -716,7 +773,9 @@
 
   function registerNodeInput() {
     const stage = canvas.closest(".game-stage");
-    canvas.addEventListener("click", handleNodeClick);
+    canvas.addEventListener("pointerdown", handleNodePointerDown);
+    canvas.addEventListener("pointerup", handleNodePointerUp);
+    canvas.addEventListener("pointercancel", handleNodePointerUp);
     stage?.addEventListener("pointermove", handleNodePointerMove);
     stage?.addEventListener("pointerleave", clearNodeHover);
   }
@@ -746,8 +805,10 @@
     return null;
   }
 
-  function handleNodeClick(event) {
+  function handleNodePointerDown(event) {
     if (
+      dragSession ||
+      !event.isPrimary ||
       event.button !== 0 ||
       gameState.currentScreen !== SCREEN_STATES.PLAYING ||
       !gameState.isRunning
@@ -756,8 +817,330 @@
     }
 
     const position = getCanvasPosition(event.clientX, event.clientY);
+    if (!position) {
+      return;
+    }
+
+    const node = findNodeAtPosition(position);
+    dragSession = {
+      pointerId: event.pointerId,
+      node,
+      startPointerPosition: position,
+      moved: false,
+    };
+
+    if (node) {
+      node.dragging = true;
+      node.dragInvalid = false;
+      node.returning = false;
+      node.returnPath = [];
+      node.dragStartPosition = { x: node.x, y: node.y };
+      node.dragPath = [{ x: node.x, y: node.y }];
+      node.dragOffset = { x: node.x - position.x, y: node.y - position.y };
+      for (const candidate of currentNodes) {
+        candidate.selected = candidate === node;
+      }
+      gameState.selectedNode = node;
+      canvas.style.cursor = "grabbing";
+      window.reefHud?.update();
+    }
+
+    event.preventDefault();
+    canvas.setPointerCapture(event.pointerId);
+  }
+
+  function handleNodePointerUp(event) {
+    const session = dragSession;
+    if (!session || session.pointerId !== event.pointerId) {
+      return;
+    }
+
+    const position = getCanvasPosition(event.clientX, event.clientY);
     if (position) {
-      selectNodeAtPosition(position.x, position.y);
+      moveNodeWithPointer(session, position);
+    }
+    dragSession = null;
+
+    if (!session.node) {
+      if (!session.moved) {
+        selectNodeAtPosition(
+          session.startPointerPosition.x,
+          session.startPointerPosition.y,
+        );
+      }
+      hoveredNodeId = null;
+      canvas.style.cursor = "default";
+      return;
+    }
+
+    const node = session.node;
+    node.dragging = false;
+    const movedFromStart =
+      Math.hypot(
+        node.x - node.dragStartPosition.x,
+        node.y - node.dragStartPosition.y,
+      ) > 0.5;
+
+    if (!session.moved) {
+      node.dragInvalid = false;
+      node.dragPath = [];
+      selectNodeAtPosition(node.x, node.y);
+      hoveredNodeId = node.id;
+      canvas.style.cursor = "pointer";
+      return;
+    }
+
+    pendingStartNodeId = null;
+    gameState.connectionStartNodeId = null;
+    gameState.connectionDestinationNodeId = null;
+
+    if (node.dragInvalid) {
+      node.returnPath = node.dragPath.slice(0, -1).reverse();
+      node.returning = node.returnPath.length > 0;
+      gameState.networkStatus = "MOVE BLOCKED";
+      if (!node.returning) {
+        node.dragInvalid = false;
+      }
+      window.reefHud?.notify(
+        "invalid-movement",
+        node.returning
+          ? "Movement blocked. Returning the node to its previous position."
+          : "The node cannot move to that position.",
+      );
+    } else {
+      node.releaseEffect = 0.65;
+      gameState.networkStatus = currentRails.some((rail) => rail.active)
+        ? "NETWORK ACTIVE"
+        : "READY";
+      if (movedFromStart) {
+        window.reefHud?.notify(
+          "node-moved",
+          `${node.id} moved to ${Math.round(node.x)}, ${Math.round(node.y)}.`,
+        );
+      }
+    }
+
+    node.dragPath = [];
+    window.reefHud?.update();
+    const hoveredNode = position ? findNodeAtPosition(position) : null;
+    hoveredNodeId = hoveredNode?.id || null;
+    canvas.style.cursor = hoveredNode ? "pointer" : "default";
+  }
+
+  function moveNodeWithPointer(session, pointerPosition) {
+    if (!session.node) {
+      if (
+        Math.hypot(
+          pointerPosition.x - session.startPointerPosition.x,
+          pointerPosition.y - session.startPointerPosition.y,
+        ) > DRAG_THRESHOLD
+      ) {
+        session.moved = true;
+      }
+      return;
+    }
+
+    const node = session.node;
+    const pointerDistance = Math.hypot(
+      pointerPosition.x - session.startPointerPosition.x,
+      pointerPosition.y - session.startPointerPosition.y,
+    );
+    if (!session.moved && pointerDistance <= DRAG_THRESHOLD) {
+      return;
+    }
+
+    session.moved = true;
+    const x = pointerPosition.x + node.dragOffset.x;
+    const y = pointerPosition.y + node.dragOffset.y;
+    if (!isNodeMoveValid(node, x, y, node.x, node.y)) {
+      node.dragInvalid = true;
+      canvas.style.cursor = "not-allowed";
+      return;
+    }
+
+    node.dragInvalid = false;
+    if (Math.hypot(x - node.x, y - node.y) > 0.25) {
+      setNodePosition(node, x, y);
+      node.dragPath.push({ x: node.x, y: node.y });
+    }
+    canvas.style.cursor = "grabbing";
+  }
+
+  function isNodeMoveValid(node, x, y, fromX, fromY) {
+    const margin = node.radius * node.scale + 4;
+    if (
+      x - margin < NODE_MOVE_AREA.left ||
+      x + margin > NODE_MOVE_AREA.right ||
+      y - margin < NODE_MOVE_AREA.top ||
+      y + margin > NODE_MOVE_AREA.bottom
+    ) {
+      return false;
+    }
+
+    for (const other of currentNodes) {
+      if (other === node) {
+        continue;
+      }
+
+      const requiredDistance = margin + other.radius * other.scale + 4;
+      if (
+        distanceToSegmentSquared(
+          other.x,
+          other.y,
+          fromX,
+          fromY,
+          x,
+          y,
+        ) < requiredDistance * requiredDistance
+      ) {
+        return false;
+      }
+    }
+
+    for (const obstacle of getHudObstacleRects()) {
+      const expanded = {
+        left: obstacle.left - margin,
+        right: obstacle.right + margin,
+        top: obstacle.top - margin,
+        bottom: obstacle.bottom + margin,
+      };
+      if (segmentIntersectsRect(fromX, fromY, x, y, expanded)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function getHudObstacleRects() {
+    const canvasBounds = canvas.getBoundingClientRect();
+    if (!canvasBounds.width || !canvasBounds.height) {
+      return [];
+    }
+
+    return Array.from(
+      document.querySelectorAll(
+        ".hud-header, .hud-column .data-panel, .network-panel, #gameNotifications .game-notification.is-visible",
+      ),
+    )
+      .map((element) => element.getBoundingClientRect())
+      .filter((bounds) => bounds.width > 0 && bounds.height > 0)
+      .map((bounds) => ({
+        left: ((bounds.left - canvasBounds.left) / canvasBounds.width) * WIDTH,
+        right: ((bounds.right - canvasBounds.left) / canvasBounds.width) * WIDTH,
+        top: ((bounds.top - canvasBounds.top) / canvasBounds.height) * HEIGHT,
+        bottom: ((bounds.bottom - canvasBounds.top) / canvasBounds.height) * HEIGHT,
+      }));
+  }
+
+  function segmentIntersectsRect(startX, startY, endX, endY, rectangle) {
+    const dx = endX - startX;
+    const dy = endY - startY;
+    let minimum = 0;
+    let maximum = 1;
+    const pValues = [-dx, dx, -dy, dy];
+    const qValues = [
+      startX - rectangle.left,
+      rectangle.right - startX,
+      startY - rectangle.top,
+      rectangle.bottom - startY,
+    ];
+
+    for (let index = 0; index < pValues.length; index += 1) {
+      const p = pValues[index];
+      const q = qValues[index];
+      if (p === 0) {
+        if (q < 0) {
+          return false;
+        }
+        continue;
+      }
+
+      const ratio = q / p;
+      if (p < 0) {
+        if (ratio > maximum) {
+          return false;
+        }
+        minimum = Math.max(minimum, ratio);
+      } else {
+        if (ratio < minimum) {
+          return false;
+        }
+        maximum = Math.min(maximum, ratio);
+      }
+    }
+    return true;
+  }
+
+  function distanceToSegmentSquared(pointX, pointY, startX, startY, endX, endY) {
+    const dx = endX - startX;
+    const dy = endY - startY;
+    const lengthSquared = dx * dx + dy * dy;
+    const projection =
+      lengthSquared === 0
+        ? 0
+        : Math.min(
+            1,
+            Math.max(
+              0,
+              ((pointX - startX) * dx + (pointY - startY) * dy) /
+                lengthSquared,
+            ),
+          );
+    const nearestX = startX + projection * dx;
+    const nearestY = startY + projection * dy;
+    return (pointX - nearestX) ** 2 + (pointY - nearestY) ** 2;
+  }
+
+  function setNodePosition(node, x, y) {
+    node.previousPosition = { x: node.x, y: node.y };
+    node.x = x;
+    node.y = y;
+    node.currentPosition = { x, y };
+    for (const rail of currentRails) {
+      if (rail.startNodeId === node.id || rail.endNodeId === node.id) {
+        updateRailGeometry(rail);
+      }
+    }
+  }
+
+  function updateNodeMovement(deltaTime) {
+    for (const node of currentNodes) {
+      const targetScale = node.dragging ? 1.12 : node.selected ? 1.06 : 1;
+      node.scale += (targetScale - node.scale) * Math.min(1, deltaTime * 14);
+      node.releaseEffect = Math.max(0, node.releaseEffect - deltaTime);
+      if (!node.returning) {
+        continue;
+      }
+
+      let distanceLeft = NODE_RETURN_SPEED * deltaTime;
+      while (distanceLeft > 0 && node.returnPath.length > 0) {
+        const target = node.returnPath[0];
+        const dx = target.x - node.x;
+        const dy = target.y - node.y;
+        const distance = Math.hypot(dx, dy);
+        if (distance <= distanceLeft) {
+          setNodePosition(node, target.x, target.y);
+          node.returnPath.shift();
+          distanceLeft -= distance;
+        } else {
+          setNodePosition(
+            node,
+            node.x + (dx / distance) * distanceLeft,
+            node.y + (dy / distance) * distanceLeft,
+          );
+          distanceLeft = 0;
+        }
+      }
+
+      if (node.returnPath.length === 0) {
+        node.returning = false;
+        node.dragInvalid = false;
+        node.releaseEffect = 0.45;
+        gameState.networkStatus = currentRails.some((rail) => rail.active)
+          ? "NETWORK ACTIVE"
+          : "READY";
+        window.reefHud?.update();
+      }
     }
   }
 
@@ -827,12 +1210,25 @@
   }
 
   function handleNodePointerMove(event) {
+    const position = getCanvasPosition(event.clientX, event.clientY);
+    if (
+      dragSession &&
+      dragSession.pointerId === event.pointerId &&
+      position &&
+      gameState.currentScreen === SCREEN_STATES.PLAYING &&
+      gameState.isRunning
+    ) {
+      moveNodeWithPointer(dragSession, position);
+      if (dragSession.node) {
+        return;
+      }
+    }
+
     if (gameState.currentScreen !== SCREEN_STATES.PLAYING || !gameState.isRunning) {
       clearNodeHover();
       return;
     }
 
-    const position = getCanvasPosition(event.clientX, event.clientY);
     const node = position ? findNodeAtPosition(position) : null;
     hoveredNodeId = node ? node.id : null;
     canvas.style.cursor = node ? "pointer" : "default";
@@ -841,7 +1237,7 @@
   function clearNodeHover() {
     hoveredNodeId = null;
     if (canvas) {
-      canvas.style.cursor = "default";
+      canvas.style.cursor = dragSession?.node ? "grabbing" : "default";
     }
   }
 
@@ -986,15 +1382,19 @@
     const pulse = 0.5 + Math.sin(elapsedTime * 2.2 + node.pulsePhase) * 0.5;
     const selected = node.selected;
     const hovered = hoveredNodeId === node.id;
-    const invalid = invalidHighlightTime > 0 && invalidNodeIds.has(node.id);
+    const invalid =
+      node.dragInvalid ||
+      (invalidHighlightTime > 0 && invalidNodeIds.has(node.id));
     const radius = node.radius;
 
     context.save();
     context.translate(node.x, node.y);
+    context.scale(node.scale, node.scale);
     context.globalAlpha = node.active ? 1 : 0.55;
 
-    context.shadowColor = node.color;
-    context.shadowBlur = (selected ? 24 : hovered ? 19 : 12) + pulse * 4;
+    context.shadowColor = invalid ? "#ff456f" : node.color;
+    context.shadowBlur =
+      (node.dragging ? 32 : selected ? 24 : hovered ? 19 : 12) + pulse * 4;
     const body = context.createRadialGradient(
       -radius * 0.28,
       -radius * 0.32,
@@ -1045,6 +1445,16 @@
       context.lineWidth = 1.5;
       context.beginPath();
       context.arc(0, 0, radius + 8, 0, Math.PI * 2);
+      context.stroke();
+    }
+
+    if (node.releaseEffect > 0) {
+      const progress = 1 - node.releaseEffect / 0.65;
+      context.globalAlpha = node.releaseEffect / 0.65;
+      context.strokeStyle = "#e7ffff";
+      context.lineWidth = 1.5;
+      context.beginPath();
+      context.arc(0, 0, radius + 5 + progress * 12, 0, Math.PI * 2);
       context.stroke();
     }
 
@@ -1625,6 +2035,7 @@
     connectNodes,
     disconnectNodes,
     getRailById,
+    getCurrentNodes: () => currentNodes,
     getCurrentRails: () => currentRails,
     pauseGame,
     resumeGame,

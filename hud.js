@@ -37,6 +37,7 @@
     bestScoreValue: document.getElementById("bestScoreValue"),
     nodeId: document.getElementById("nodeId"),
     nodeCharge: document.getElementById("nodeCharge"),
+    nodePosition: document.getElementById("nodePosition"),
     nodeEnergy: document.getElementById("nodeEnergy"),
     nodeConnection: document.getElementById("nodeConnection"),
     nodeFlow: document.getElementById("nodeFlow"),
@@ -54,6 +55,7 @@
   const notificationDefaults = {
     "connection-success": "Connection established.",
     "connection-disconnected": "Connection removed.",
+    "node-moved": "Node moved.",
     "invalid-movement": "That movement is not available.",
     "charge-conflict": "Charge types are incompatible.",
     "pressure-warning": "Chamber pressure is outside the safe range.",
@@ -333,6 +335,7 @@
     if (!selected) {
       setText(elements.nodeId, "NONE");
       setText(elements.nodeCharge, "—");
+      setText(elements.nodePosition, "—");
       setText(elements.nodeEnergy, "—");
       setText(elements.nodeConnection, "NO NODE SELECTED");
       setText(elements.nodeFlow, "STANDBY");
@@ -355,6 +358,12 @@
       typeof selected === "object" && Number.isFinite(selected.energyLevel)
         ? `${Math.round(selected.energyLevel * 100)}%`
         : "—";
+    const position =
+      typeof selected === "object" &&
+      Number.isFinite(selected.x) &&
+      Number.isFinite(selected.y)
+        ? `${Math.round(selected.x)}, ${Math.round(selected.y)}`
+        : "—";
     const selectionStatus =
       typeof selected === "string" || selected.selected === true
         ? "SELECTED"
@@ -374,6 +383,7 @@
 
     setText(elements.nodeId, nodeId || "UNKNOWN");
     setText(elements.nodeCharge, String(charge).toUpperCase());
+    setText(elements.nodePosition, position);
     setText(elements.nodeEnergy, energyLevel);
     setText(elements.nodeConnection, String(connectionStatus).toUpperCase());
     setText(elements.nodeFlow, String(energyFlow).toUpperCase());
