@@ -735,6 +735,13 @@
   }
 
   function drawTitle() {
+    if (
+      gameState.currentScreen === SCREEN_STATES.PLAYING ||
+      gameState.currentScreen === SCREEN_STATES.PAUSED
+    ) {
+      return;
+    }
+
     if (gameState.currentScreen !== SCREEN_STATES.MAIN_MENU) {
       drawScreenTitle();
       return;
@@ -805,6 +812,7 @@
     try {
       update(deltaTime);
       render();
+      window.reefHud?.update();
       if (frameLoopStarted) {
         requestAnimationFrame(gameLoop);
       }
