@@ -9,9 +9,21 @@
     levelCards: document.getElementById("levelCards"),
     howToScreen: document.getElementById("howToScreen"),
     settingsScreen: document.getElementById("settingsScreen"),
+    progressScreen: document.getElementById("progressScreen"),
+    creditsScreen: document.getElementById("creditsScreen"),
+    completedLevelCount: document.getElementById("completedLevelCount"),
+    highestUnlockedLevel: document.getElementById("highestUnlockedLevel"),
+    progressBestScore: document.getElementById("progressBestScore"),
+    completionPercent: document.getElementById("completionPercent"),
+    progressPercent: document.getElementById("progressPercent"),
+    campaignProgressBar: document.getElementById("campaignProgressBar"),
+    campaignProgressFill: document.getElementById("campaignProgressFill"),
+    achievementCount: document.getElementById("achievementCount"),
+    achievementCards: document.getElementById("achievementCards"),
     resetDialog: document.getElementById("resetProgressDialog"),
     masterVolume: document.getElementById("masterVolume"),
     masterVolumeValue: document.getElementById("masterVolumeValue"),
+    displayScale: document.getElementById("displayScale"),
     levelNumber: document.getElementById("levelNumber"),
     levelName: document.getElementById("levelName"),
     levelDifficulty: document.getElementById("levelDifficulty"),
@@ -78,6 +90,7 @@
     "level-guidance": "Follow the mission objective to complete this sector.",
     "barrier-warning": "Tidal gate closed. Wait for the opening.",
     "dive-failure": "Dive failed. Retry to reconfigure the network.",
+    "achievement-unlocked": "Achievement unlocked.",
   };
   const notificationTimeouts = new WeakMap();
   let lastScreen = game.state.currentScreen;
@@ -86,6 +99,8 @@
   let lastLevelId = game.state.currentLevel;
   let unlockedSignature = "";
   let cardSignature = "";
+  let achievementSignature = "";
+  let progressDashboardSignature = "";
   let previousMenuScreen = game.screens.MAIN_MENU;
 
   function setText(element, value) {
@@ -165,6 +180,10 @@
     description.className = "level-card-description";
     description.textContent = level.description;
 
+    const objective = document.createElement("span");
+    objective.className = "level-card-objective";
+    objective.textContent = level.objective;
+
     const bottom = document.createElement("span");
     bottom.className = "level-card-bottom";
     const action = document.createElement("span");
@@ -179,7 +198,7 @@
     arrow.textContent = locked ? "• • •" : "→";
     bottom.append(action, arrow);
 
-    card.append(top, title, difficulty, description, bottom);
+    card.append(top, title, difficulty, description, objective, bottom);
     return card;
   }
 
@@ -195,6 +214,86 @@
     cardSignature = signature;
     elements.levelCards.replaceChildren(
       ...game.levels.map((level) => renderLevelCard(level)),
+    );
+  }
+
+  function updateProgressDashboard() {
+    const progressSignature = [
+      game.state.completedLevels.join(","),
+      game.state.unlockedLevels.join(","),
+      game.getBestScore(),
+      game.state.achievements.join(","),
+    ].join("|");
+    if (progressSignature === progressDashboardSignature) {
+      return;
+    }
+    progressDashboardSignature = progressSignature;
+
+    const completedCount = game.state.completedLevels.length;
+    const levelCount = game.levels.length;
+    const completion = Math.round((completedCount / levelCount) * 100);
+    const highestUnlockedId = Math.max(1, ...game.state.unlockedLevels);
+    const highestUnlocked = game.levels.find(
+      (level) => level.id === highestUnlockedId,
+    );
+    setText(elements.completedLevelCount, `${completedCount} / ${levelCount}`);
+    setText(
+      elements.highestUnlockedLevel,
+      highestUnlocked
+        ? `LEVEL ${String(highestUnlocked.id).padStart(2, "0")} · ${highestUnlocked.name.toUpperCase()}`
+        : "LEVEL 01 · REEF AWAKENING",
+    );
+    setText(elements.progressBestScore, game.getBestScore());
+    setText(elements.completionPercent, `${completion}%`);
+    setText(elements.progressPercent, `${completion}%`);
+    elements.campaignProgressBar.setAttribute(
+      "aria-valuenow",
+      String(completion),
+    );
+    elements.campaignProgressFill.style.width = `${completion}%`;
+
+    const earnedAchievements = new Set(game.state.achievements);
+    const earnedCount = game.achievements.filter(({ id }) =>
+      earnedAchievements.has(id),
+    ).length;
+    setText(
+      elements.achievementCount,
+      `${earnedCount} / ${game.achievements.length} EARNED`,
+    );
+    const signature = game.achievements
+      .map(({ id }) => `${id}:${earnedAchievements.has(id)}`)
+      .join("|");
+    if (signature === achievementSignature) {
+      return;
+    }
+
+    achievementSignature = signature;
+    elements.achievementCards.replaceChildren(
+      ...game.achievements.map((achievement) => {
+        const earned = earnedAchievements.has(achievement.id);
+        const card = document.createElement("article");
+        card.className = `achievement-card${earned ? " is-earned" : ""}`;
+        card.setAttribute(
+          "aria-label",
+          `${earned ? "Earned" : "Not yet earned"}: ${achievement.title}`,
+        );
+        const icon = document.createElement("span");
+        icon.className = "achievement-icon";
+        icon.setAttribute("aria-hidden", "true");
+        icon.textContent = earned ? "✓" : "◇";
+        const copy = document.createElement("span");
+        copy.className = "achievement-copy";
+        const title = document.createElement("strong");
+        title.textContent = achievement.title;
+        const description = document.createElement("span");
+        description.textContent = achievement.description;
+        copy.append(title, description);
+        const status = document.createElement("span");
+        status.className = "achievement-status";
+        status.textContent = earned ? "EARNED" : "LOCKED";
+        card.append(icon, copy, status);
+        return card;
+      }),
     );
   }
 
@@ -495,6 +594,9 @@
       elements.masterVolume.value = String(volumePercent);
     }
     setText(elements.masterVolumeValue, `${volumePercent}%`);
+    if (elements.displayScale.value !== String(state.displayScale)) {
+      elements.displayScale.value = String(state.displayScale);
+    }
   }
 
   function updateScreens() {
@@ -512,6 +614,8 @@
     elements.levelSelectScreen.hidden = screen !== game.screens.LEVEL_SELECT;
     elements.howToScreen.hidden = screen !== game.screens.HOW_TO_PLAY;
     elements.settingsScreen.hidden = screen !== game.screens.SETTINGS;
+    elements.progressScreen.hidden = screen !== game.screens.PROGRESS;
+    elements.creditsScreen.hidden = screen !== game.screens.CREDITS;
     updateResultOverlay(screen);
   }
 
@@ -673,6 +777,12 @@
       case "open-settings":
         navigateTo(game.screens.SETTINGS);
         break;
+      case "open-progress":
+        navigateTo(game.screens.PROGRESS);
+        break;
+      case "open-credits":
+        navigateTo(game.screens.CREDITS);
+        break;
       case "back":
         navigateBack();
         break;
@@ -714,6 +824,7 @@
       case "reset-progress":
         game.resetProgress();
         cardSignature = "";
+        achievementSignature = "";
         previousMenuScreen = game.screens.MAIN_MENU;
         elements.resetDialog.close();
         break;
@@ -769,6 +880,11 @@
   elements.masterVolume.addEventListener("change", () => {
     game.setMasterVolume(Number(elements.masterVolume.value) / 100);
   });
+  elements.displayScale.addEventListener("change", () => {
+    game.activateAudio();
+    game.playAudioCue("ui");
+    game.setDisplayScale(elements.displayScale.value);
+  });
 
   function update() {
     const level = getCurrentLevel();
@@ -793,6 +909,7 @@
     updateControls();
     updateScreenNotifications();
     updateLevelCards();
+    updateProgressDashboard();
     updateScreens();
   }
 

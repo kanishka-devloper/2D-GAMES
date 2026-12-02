@@ -44,6 +44,9 @@ select:focus-visible {
   max-height: 100vh;
   aspect-ratio: 16 / 9;
   isolation: isolate;
+  transform: scale(var(--display-scale, 1));
+  transform-origin: center;
+  transition: transform 180ms ease;
 }
 
 #gameCanvas {
@@ -214,6 +217,22 @@ select:focus-visible {
 }
 
 #levelSelect option {
+  background: #08283b;
+  color: #d7fbff;
+}
+
+#displayScale {
+  min-width: 132px;
+  padding: 8px 7px;
+  border: 1px solid rgba(100, 206, 221, 0.3);
+  border-radius: 6px;
+  background: #08283b;
+  color: #c8f6f7;
+  cursor: pointer;
+  font-size: 10px;
+}
+
+#displayScale option {
   background: #08283b;
   color: #d7fbff;
 }
@@ -645,6 +664,15 @@ select:focus-visible {
 
 .game-notification[data-type="level-completion"]::before {
   background: #b99aff;
+}
+
+.game-notification[data-type="achievement-unlocked"] {
+  border-color: rgba(255, 211, 106, 0.62);
+  color: #fff1bd;
+}
+
+.game-notification[data-type="achievement-unlocked"]::before {
+  background: #ffd36a;
 }
 
 .pause-overlay {
@@ -1117,6 +1145,14 @@ select:focus-visible {
   letter-spacing: 0.31em;
 }
 
+.menu-description {
+  max-width: 500px;
+  margin: 16px auto 0;
+  color: #9dc2ca;
+  font-size: clamp(10px, 0.95vw, 12px);
+  line-height: 1.65;
+}
+
 .main-menu-actions {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1501,6 +1537,25 @@ select:focus-visible {
   line-height: 1.5;
 }
 
+.level-card-objective {
+  position: relative;
+  z-index: 1;
+  margin: 0 0 12px;
+  color: #b6dce1;
+  font-size: clamp(8px, 0.72vw, 10px);
+  line-height: 1.45;
+}
+
+.level-card-objective::before {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--level-accent);
+  content: "MAIN CHALLENGE";
+  font-size: 7px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+
 .level-card-bottom {
   margin-top: auto;
   padding-top: 10px;
@@ -1523,6 +1578,7 @@ select:focus-visible {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-content: center;
   gap: 12px;
+  overflow-y: auto;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -1561,6 +1617,37 @@ select:focus-visible {
   line-height: 1.5;
 }
 
+.route-example {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 0;
+}
+
+.route-node {
+  padding: 4px 7px;
+  border: 1px solid rgba(86, 245, 255, 0.5);
+  border-radius: 999px;
+  background: rgba(37, 207, 220, 0.1);
+  color: #9df9ff;
+  font-size: 7px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.route-node-target {
+  border-color: rgba(194, 123, 255, 0.5);
+  background: rgba(155, 94, 213, 0.12);
+  color: #d7b4ff;
+}
+
+.route-line {
+  width: 58px;
+  height: 2px;
+  background: linear-gradient(90deg, #53f5ff, #c27bff);
+  box-shadow: 0 0 8px rgba(83, 245, 255, 0.56);
+}
+
 .settings-list {
   width: min(650px, 100%);
   flex: 1;
@@ -1582,6 +1669,231 @@ select:focus-visible {
 
 .settings-row:first-child {
   border-top: 1px solid rgba(96, 188, 202, 0.17);
+}
+
+.progress-content,
+.portfolio-grid {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-color: rgba(95, 220, 216, 0.45) rgba(7, 28, 46, 0.5);
+  scrollbar-width: thin;
+}
+
+.progress-content {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(14px, 2vh, 20px);
+}
+
+.progress-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.progress-metric {
+  min-width: 0;
+  min-height: 82px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 9px;
+  padding: 12px 14px;
+  border: 1px solid rgba(88, 208, 218, 0.25);
+  border-radius: 9px;
+  background: linear-gradient(140deg, rgba(7, 40, 59, 0.86), rgba(5, 24, 45, 0.86));
+}
+
+.progress-metric > span:first-child {
+  color: #75aeb8;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.13em;
+}
+
+.progress-metric > strong {
+  overflow: hidden;
+  color: #dcffff;
+  font-size: clamp(14px, 1.5vw, 19px);
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.progress-metric:nth-child(2) > strong {
+  font-size: clamp(9px, 0.95vw, 12px);
+}
+
+.progress-metric-percent {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.progress-metric-percent > span:first-child {
+  grid-column: 1 / -1;
+}
+
+.progress-metric-percent > strong {
+  font-size: 16px;
+}
+
+.campaign-progress-bar {
+  height: 6px;
+  overflow: hidden;
+  border: 1px solid rgba(100, 206, 221, 0.2);
+  border-radius: 999px;
+  background: rgba(3, 16, 33, 0.8);
+}
+
+.campaign-progress-bar span {
+  width: 0;
+  height: 100%;
+  display: block;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #40cfc6, #a9ffda);
+  box-shadow: 0 0 10px rgba(90, 240, 197, 0.5);
+  transition: width 240ms ease;
+}
+
+.achievement-section {
+  min-height: 0;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.achievement-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.achievement-heading h3 {
+  margin: 4px 0 0;
+  color: #dcffff;
+  font-size: 14px;
+  letter-spacing: 0.12em;
+}
+
+.achievement-heading > span {
+  color: #95bdc4;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+
+.achievement-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.achievement-card {
+  min-width: 0;
+  min-height: 66px;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 10px;
+  border: 1px solid rgba(104, 151, 166, 0.18);
+  border-radius: 8px;
+  background: rgba(5, 24, 43, 0.75);
+  opacity: 0.7;
+  transition: border-color 180ms ease, background 180ms ease, opacity 180ms ease;
+}
+
+.achievement-card.is-earned {
+  border-color: rgba(255, 211, 106, 0.44);
+  background: linear-gradient(130deg, rgba(83, 67, 34, 0.26), rgba(7, 37, 51, 0.8));
+  opacity: 1;
+}
+
+.achievement-icon {
+  width: 25px;
+  height: 25px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(117, 158, 169, 0.35);
+  border-radius: 50%;
+  color: #7899a1;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.is-earned .achievement-icon {
+  border-color: rgba(255, 211, 106, 0.7);
+  color: #ffe295;
+  box-shadow: 0 0 12px rgba(255, 211, 106, 0.16);
+}
+
+.achievement-copy {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.achievement-copy strong {
+  overflow: hidden;
+  color: #cfeef0;
+  font-size: 9px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.achievement-copy > span {
+  overflow: hidden;
+  color: #83a8b2;
+  font-size: 8px;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+}
+
+.achievement-status {
+  color: #718e98;
+  font-size: 7px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.is-earned .achievement-status {
+  color: #ffdf86;
+}
+
+.portfolio-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: center;
+  gap: 12px;
+}
+
+.portfolio-card {
+  min-height: 180px;
+  padding: clamp(15px, 2vw, 24px);
+  border: 1px solid rgba(89, 190, 207, 0.24);
+  border-radius: 10px;
+  background:
+    radial-gradient(ellipse at 100% 0%, rgba(86, 216, 246, 0.08), transparent 55%),
+    linear-gradient(140deg, rgba(7, 38, 57, 0.88), rgba(5, 23, 45, 0.82));
+}
+
+.portfolio-card h3 {
+  margin: 9px 0 0;
+  color: #d9faff;
+  font-size: clamp(13px, 1.3vw, 17px);
+  letter-spacing: 0.04em;
+}
+
+.portfolio-card > p:last-child {
+  margin: 9px 0 0;
+  color: #91b5bf;
+  font-size: clamp(9px, 0.9vw, 11px);
+  line-height: 1.6;
 }
 
 .volume-control {
@@ -1620,6 +1932,7 @@ select:focus-visible {
 .settings-dialog {
   width: min(460px, calc(100% - 32px));
   padding: 0;
+  pointer-events: auto;
   border: 1px solid rgba(103, 226, 229, 0.4);
   border-radius: 12px;
   background: #071d34;
@@ -1689,7 +2002,21 @@ select:focus-visible {
   }
 
   .level-card-description {
-    margin: 7px 0 9px;
+    display: -webkit-box;
+    overflow: hidden;
+    margin: 7px 0 6px;
+    font-size: clamp(8px, 0.82vw, 10px);
+    line-height: 1.35;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  .level-card-objective {
+    margin: 8px 0;
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
   }
 }
 
@@ -1708,6 +2035,12 @@ select:focus-visible {
 
   .menu-subtitle {
     letter-spacing: 0.16em;
+  }
+
+  .menu-description {
+    margin-top: 8px;
+    font-size: 9px;
+    line-height: 1.4;
   }
 
   .main-menu-actions {
@@ -1772,9 +2105,28 @@ select:focus-visible {
   }
 
   .level-card-description {
+    display: -webkit-box;
+    overflow: hidden;
     margin: 4px 0;
-    font-size: 8px;
+    font-size: 7px;
     line-height: 1.25;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  .level-card-objective {
+    display: -webkit-box;
+    overflow: hidden;
+    margin: 4px 0;
+    font-size: 7px;
+    line-height: 1.25;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+  }
+
+  .level-card-objective::before {
+    margin-bottom: 2px;
+    font-size: 6px;
   }
 
   .level-card-status {
@@ -1789,6 +2141,7 @@ select:focus-visible {
   .instruction-list {
     grid-template-columns: 1fr;
     gap: 5px;
+    align-content: start;
     overflow: auto;
   }
 
@@ -1805,6 +2158,114 @@ select:focus-visible {
   .instruction-list p {
     margin-top: 3px;
     font-size: 8px;
+  }
+
+  .route-example {
+    gap: 5px;
+    margin-top: 6px;
+  }
+
+  .route-line {
+    width: 34px;
+  }
+
+  .progress-content {
+    gap: 8px;
+  }
+
+  .progress-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+  }
+
+  .progress-metric {
+    min-height: 55px;
+    gap: 4px;
+    padding: 7px;
+  }
+
+  .progress-metric > span:first-child {
+    font-size: 6px;
+  }
+
+  .progress-metric > strong {
+    font-size: 12px;
+  }
+
+  .progress-metric:nth-child(2) > strong {
+    font-size: 8px;
+  }
+
+  .progress-metric-percent > strong {
+    font-size: 12px;
+  }
+
+  .achievement-section {
+    gap: 6px;
+  }
+
+  .achievement-heading h3 {
+    font-size: 11px;
+  }
+
+  .achievement-heading > span {
+    font-size: 6px;
+  }
+
+  .achievement-grid {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+
+  .achievement-card {
+    min-height: 44px;
+    grid-template-columns: 22px minmax(0, 1fr) auto;
+    gap: 6px;
+    padding: 5px 7px;
+  }
+
+  .achievement-icon {
+    width: 19px;
+    height: 19px;
+    font-size: 10px;
+  }
+
+  .achievement-copy {
+    gap: 2px;
+  }
+
+  .achievement-copy strong {
+    font-size: 8px;
+  }
+
+  .achievement-copy > span {
+    font-size: 7px;
+  }
+
+  .achievement-status {
+    font-size: 6px;
+  }
+
+  .portfolio-grid {
+    grid-template-columns: 1fr;
+    align-content: start;
+    gap: 6px;
+  }
+
+  .portfolio-card {
+    min-height: 0;
+    padding: 10px;
+  }
+
+  .portfolio-card h3 {
+    margin-top: 5px;
+    font-size: 11px;
+  }
+
+  .portfolio-card > p:last-child {
+    margin-top: 5px;
+    font-size: 8px;
+    line-height: 1.4;
   }
 
   .settings-row {
@@ -1826,6 +2287,12 @@ select:focus-visible {
     min-height: 30px;
     padding-inline: 7px;
     font-size: 7px;
+  }
+
+  #displayScale {
+    min-width: 98px;
+    padding: 6px 4px;
+    font-size: 8px;
   }
 
   .volume-control {
@@ -1856,5 +2323,39 @@ select:focus-visible {
     min-height: 36px;
     padding-inline: 8px;
     font-size: 8px;
+  }
+}
+
+@media (max-aspect-ratio: 1 / 1) {
+  .main-menu-screen,
+  .sub-screen {
+    overflow-y: auto;
+  }
+
+  .main-menu-screen {
+    align-items: flex-start;
+  }
+
+  .screen-topbar {
+    flex: 0 0 auto;
+  }
+
+  .level-card-grid {
+    flex: 0 0 430px;
+  }
+
+  .instruction-list {
+    flex: 0 0 520px;
+    align-content: start;
+    overflow: visible;
+  }
+
+  .settings-list {
+    flex: 0 0 360px;
+  }
+
+  .progress-content,
+  .portfolio-grid {
+    flex: 0 0 480px;
   }
 }

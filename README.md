@@ -27,11 +27,17 @@ next one. Progress and preferences are saved in the browser.
 - Node selection and constrained dragging with rail endpoints that follow.
 - Charge matching and reserve requirements in later levels.
 - Pressure regulation, sterilization progress, timers, and tidal barriers.
-- Main menu, level select, instructions, settings, pause, and victory screens.
+- Introduction screen, five-level preview, interactive instructions, settings,
+  credits/project showcase, progress dashboard, pause, and victory screens.
+- Six event-based achievements, unlocked only by a successful connection or
+  completion of the corresponding level.
 - Responsive 1280×720 logical canvas scaling.
+- Saved 100%, 90%, and 80% display-scale preferences without changing the
+  logical game resolution.
 - Optional synthesized ambient audio and sound effects, enabled after the first
   user interaction and controlled by saved sound, music, and volume settings.
-- Local browser save data for progress, best score, and audio preferences.
+- Local browser save data for level progression, achievements, best score,
+  audio preferences, and display scale.
 
 ## Levels
 
@@ -98,7 +104,7 @@ deployment. Audio begins only after a click or other user interaction.
 
 ## Gameplay controls
 
-1. Choose **Play Game** to start the first available sector, or open **Level
+1. Choose **Start Game** to start the first available sector, or open **Level
    Select** to replay an unlocked sector.
 2. Click two nodes to attempt a connection. Connections are limited to the
    rails configured for the current level.
@@ -107,8 +113,14 @@ deployment. Audio begins only after a click or other user interaction.
    rejected.
 5. Follow the objective and telemetry panels. Depending on the sector, match
    charges, manage pressure and reserve, watch the timer, or wait for gates.
-6. Use **Pause Dive** to pause, and use **Settings** to adjust audio or reset
-   saved progression.
+6. Use **Pause Dive** to pause. **Settings** adjusts audio and display scale or
+   resets progression; reset confirmation preserves audio and display
+   preferences.
+7. **Progress** shows completed sectors, highest unlocked sector, best score,
+   completion percentage, and earned achievements. The game tracks a best
+   score, not a cumulative campaign score.
+8. **Credits** contains the project overview and technical showcase. No
+   developer name or third-party assets are identified in the project.
 
 Progress is stored per browser and site origin. A local save does not
 automatically carry over to the GitHub Pages origin.
@@ -140,8 +152,8 @@ No deployment was initiated as part of this preparation.
 
 ## Credits and asset acknowledgements
 
-No third-party image, sprite, sound, or font assets are currently bundled. The
-underwater visuals are rendered with Canvas and CSS; ambient audio and effects
-are synthesized with the Web Audio API. No external libraries are used. A
-distribution license has not been selected for this project; add an appropriate
-`LICENSE` file before granting reuse rights.
+No developer name or third-party image, sprite, sound, font, or library assets
+are identified in the project materials. The underwater visuals are rendered
+with Canvas and CSS; ambient audio and effects are synthesized with the Web
+Audio API. A distribution license has not been selected for this project; add
+an appropriate `LICENSE` file before granting reuse rights.

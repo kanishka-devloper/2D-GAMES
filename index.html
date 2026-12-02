@@ -237,9 +237,14 @@
               <span class="menu-kicker">DEEP OCEAN SYSTEMS // SECTOR 05</span>
               <h2 id="mainMenuTitle">BIOLUMINESCENT REEF</h2>
               <p class="menu-subtitle">AUTOCLAVE NETWORK CONTROL</p>
+              <p class="menu-description">
+                Restore a living reef by routing energy through a five-sector
+                underwater network. Plan each connection, stabilize the chamber,
+                and bring the autoclave back online.
+              </p>
               <div class="main-menu-actions">
                 <button class="screen-button screen-button-primary" type="button" data-action="play-game">
-                  PLAY GAME
+                  START GAME
                   <span aria-hidden="true">→</span>
                 </button>
                 <button class="screen-button" type="button" data-action="open-level-select">
@@ -250,6 +255,12 @@
                 </button>
                 <button class="screen-button" type="button" data-action="open-settings">
                   SETTINGS
+                </button>
+                <button class="screen-button" type="button" data-action="open-progress">
+                  PROGRESS
+                </button>
+                <button class="screen-button" type="button" data-action="open-credits">
+                  CREDITS
                 </button>
               </div>
               <div class="menu-footer">
@@ -307,19 +318,39 @@
             <ol class="instruction-list">
               <li>
                 <span class="instruction-number">01</span>
-                <div><h3>Choose a sector</h3><p>Begin with Reef Awakening. Completing a sector unlocks the next dive site.</p></div>
+                <div><h3>Objective</h3><p>Restore the reef by meeting each sector's mission objective and completing sterilization.</p></div>
               </li>
               <li>
                 <span class="instruction-number">02</span>
-                <div><h3>Route the current</h3><p>Connect energy nodes and follow each sector's charge requirements.</p></div>
+                <div><h3>Controls</h3><p>Click a node, then a second node to attempt a connection. Drag a node to reposition it; use the pause button to pause or resume.</p></div>
               </li>
               <li>
                 <span class="instruction-number">03</span>
-                <div><h3>Stabilize the chamber</h3><p>Keep pressure within its safe range while sterilization progress builds.</p></div>
+                <div>
+                  <h3>Follow the rails</h3>
+                  <p>Only configured rails can connect nodes. Click the endpoints of an active rail to disconnect it.</p>
+                  <figure class="route-example" aria-label="Example route from intake, along a designated rail, to a target node">
+                    <span class="route-node">INTAKE</span>
+                    <span class="route-line" aria-hidden="true"></span>
+                    <span class="route-node route-node-target">TARGET</span>
+                  </figure>
+                </div>
               </li>
               <li>
                 <span class="instruction-number">04</span>
-                <div><h3>Watch the tide</h3><p>Mind the countdown and time your routes around moving barriers.</p></div>
+                <div><h3>Manage charge</h3><p>Charged Currents and The Final Autoclave require compatible node charges and careful use of your limited reserve.</p></div>
+              </li>
+              <li>
+                <span class="instruction-number">05</span>
+                <div><h3>Stabilize pressure</h3><p>In Pressure Depths and The Final Autoclave, keep chamber pressure within the safe range as the network runs.</p></div>
+              </li>
+              <li>
+                <span class="instruction-number">06</span>
+                <div><h3>Read the tide</h3><p>Tidal Barriers and The Final Autoclave add moving gates. A closed gate blocks its rail until the path opens.</p></div>
+              </li>
+              <li>
+                <span class="instruction-number">07</span>
+                <div><h3>Complete the dive</h3><p>Meet the requirements shown in the HUD, build sterilization to its target, and finish before any active timer expires. Completing a sector unlocks the next.</p></div>
               </li>
             </ol>
           </section>
@@ -366,6 +397,15 @@
                   MUSIC ON
                 </button>
               </div>
+              <div class="settings-row">
+                <div><h3>Display scale</h3><p>Scale the 1280 × 720 game view to fit your screen</p></div>
+                <label class="sr-only" for="displayScale">Display scale</label>
+                <select id="displayScale" aria-label="Display scale">
+                  <option value="1">100% · Full</option>
+                  <option value="0.9">90% · Compact</option>
+                  <option value="0.8">80% · Compact</option>
+                </select>
+              </div>
               <div class="settings-row volume-row">
                 <div><h3>Master volume</h3><p>Overall audio output</p></div>
                 <div class="volume-control">
@@ -374,7 +414,7 @@
                 </div>
               </div>
               <div class="settings-row reset-row">
-                <div><h3>Reset game progress</h3><p>Clear unlocked sectors and completion records</p></div>
+                <div><h3>Reset game progress</h3><p>Clear unlocked sectors, achievements, and completion records</p></div>
                 <button class="screen-button danger-button" type="button" data-action="confirm-reset">
                   RESET PROGRESS
                 </button>
@@ -382,11 +422,110 @@
             </div>
           </section>
 
+          <section
+            id="progressScreen"
+            class="app-screen sub-screen progress-screen"
+            aria-labelledby="progressTitle"
+            hidden
+          >
+            <header class="screen-topbar">
+              <button class="back-button" type="button" data-action="back">
+                <span aria-hidden="true">←</span> BACK
+              </button>
+              <div class="screen-heading">
+                <p class="screen-eyebrow">REEF RESTORATION // DIVE RECORD</p>
+                <h2 id="progressTitle">PLAYER PROGRESS</h2>
+                <p>Your saved sector records and field achievements.</p>
+              </div>
+              <span class="screen-count"><strong id="completionPercent">0%</strong> COMPLETE</span>
+            </header>
+            <div class="progress-content">
+              <div class="progress-metrics" aria-label="Campaign progress summary">
+                <article class="progress-metric">
+                  <span>SECTORS COMPLETED</span>
+                  <strong id="completedLevelCount">0 / 5</strong>
+                </article>
+                <article class="progress-metric">
+                  <span>HIGHEST UNLOCKED</span>
+                  <strong id="highestUnlockedLevel">LEVEL 01 · REEF AWAKENING</strong>
+                </article>
+                <article class="progress-metric">
+                  <span>BEST SCORE</span>
+                  <strong id="progressBestScore">0</strong>
+                </article>
+                <article class="progress-metric progress-metric-percent">
+                  <span>REEF RESTORED</span>
+                  <strong id="progressPercent">0%</strong>
+                  <span
+                    id="campaignProgressBar"
+                    class="campaign-progress-bar"
+                    role="progressbar"
+                    aria-label="Overall level completion"
+                    aria-valuemin="0"
+                    aria-valuemax="100"
+                    aria-valuenow="0"
+                  ><span id="campaignProgressFill"></span></span>
+                </article>
+              </div>
+              <section class="achievement-section" aria-labelledby="achievementsTitle">
+                <div class="achievement-heading">
+                  <div>
+                    <p class="screen-eyebrow">FIELD RECORDS</p>
+                    <h3 id="achievementsTitle">ACHIEVEMENTS</h3>
+                  </div>
+                  <span id="achievementCount">0 / 6 EARNED</span>
+                </div>
+                <div id="achievementCards" class="achievement-grid" aria-live="polite"></div>
+              </section>
+            </div>
+          </section>
+
+          <section
+            id="creditsScreen"
+            class="app-screen sub-screen credits-screen"
+            aria-labelledby="creditsTitle"
+            hidden
+          >
+            <header class="screen-topbar">
+              <button class="back-button" type="button" data-action="back">
+                <span aria-hidden="true">←</span> BACK
+              </button>
+              <div class="screen-heading">
+                <p class="screen-eyebrow">PROJECT ARCHIVE // CREW & SYSTEMS</p>
+                <h2 id="creditsTitle">PROJECT & CREDITS</h2>
+                <p>A portfolio overview of the reef network control game.</p>
+              </div>
+              <span class="screen-count"><strong>05</strong> SECTORS</span>
+            </header>
+            <div class="portfolio-grid">
+              <article class="portfolio-card">
+                <p class="screen-eyebrow">OVERVIEW</p>
+                <h3>Restore the reef network</h3>
+                <p>Bioluminescent Reef is a five-level browser puzzle about routing energy through a fictional underwater autoclave network. Players plan connections, manage changing hazards, and restore each sector.</p>
+              </article>
+              <article class="portfolio-card">
+                <p class="screen-eyebrow">FIVE-LEVEL CAMPAIGN</p>
+                <h3>From first current to final autoclave</h3>
+                <p>Reef Awakening teaches routing; Charged Currents adds charge limits; Pressure Depths introduces pressure and a timer; Tidal Barriers adds moving gates; The Final Autoclave combines the systems.</p>
+              </article>
+              <article class="portfolio-card">
+                <p class="screen-eyebrow">TECHNICAL SYSTEMS</p>
+                <h3>Built for the browser</h3>
+                <p>HTML5 Canvas 2D and vanilla JavaScript power a responsive 1280 × 720 game, animation loop, configurable levels, pointer-based node interaction, synthesized Web Audio, and local progress saves.</p>
+              </article>
+              <article class="portfolio-card">
+                <p class="screen-eyebrow">CREDITS & LEARNING</p>
+                <h3>Project notes</h3>
+                <p>Developer: not identified in the project materials. No third-party art, sound, font, or library assets are bundled; reef visuals are drawn in Canvas/CSS and audio is synthesized. The project explores canvas rendering, input mapping, graph-based routing, progression, persistence, and responsive UI.</p>
+              </article>
+            </div>
+          </section>
+
           <dialog id="resetProgressDialog" class="settings-dialog">
             <div class="dialog-content">
               <span class="dialog-kicker">CONFIRM SYSTEM RESET</span>
               <h2>Reset all progress?</h2>
-              <p>This clears completed sectors and best score. Only Reef Awakening will remain unlocked.</p>
+              <p>This clears completed sectors, earned achievements, and best score. Only Reef Awakening will remain unlocked. Audio and display preferences will be kept.</p>
               <div class="dialog-actions">
                 <button class="screen-button" type="button" data-action="cancel-reset">KEEP PROGRESS</button>
                 <button class="screen-button danger-button" type="button" data-action="reset-progress">

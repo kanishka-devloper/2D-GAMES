@@ -14,6 +14,47 @@
   const DRAG_THRESHOLD = 4;
   const NODE_RETURN_SPEED = 720;
   const NODE_COUNTS = [8, 10, 12, 14, 16];
+  const DISPLAY_SCALE_OPTIONS = [1, 0.9, 0.8];
+  const ACHIEVEMENTS = Object.freeze([
+    {
+      id: "first-connection",
+      title: "First Connection",
+      description: "Establish a valid rail connection.",
+    },
+    {
+      id: "reef-explorer",
+      title: "Reef Explorer",
+      description: "Complete Reef Awakening.",
+    },
+    {
+      id: "current-master",
+      title: "Current Master",
+      description: "Complete Charged Currents.",
+    },
+    {
+      id: "deep-sea-expert",
+      title: "Deep Sea Expert",
+      description: "Complete Pressure Depths.",
+    },
+    {
+      id: "barrier-breaker",
+      title: "Barrier Breaker",
+      description: "Complete Tidal Barriers.",
+    },
+    {
+      id: "autoclave-champion",
+      title: "Autoclave Champion",
+      description: "Complete The Final Autoclave.",
+    },
+  ]);
+  const LEVEL_ACHIEVEMENTS = Object.freeze({
+    1: "reef-explorer",
+    2: "current-master",
+    3: "deep-sea-expert",
+    4: "barrier-breaker",
+    5: "autoclave-champion",
+  });
+  const ACHIEVEMENT_IDS = new Set(ACHIEVEMENTS.map(({ id }) => id));
   const CHARGE_PALETTE = Object.freeze({
     CYAN: { color: "#53f5ff" },
     PURPLE: { color: "#c27bff" },
@@ -66,14 +107,18 @@
     GAME_OVER: "GAME_OVER",
     FINAL_VICTORY: "FINAL_VICTORY",
     SETTINGS: "SETTINGS",
+    CREDITS: "CREDITS",
+    PROGRESS: "PROGRESS",
   });
   const LEVEL_CONFIGS = window.LEVEL_CONFIGS;
   const canvas = document.getElementById("gameCanvas");
+  const gameStage = document.querySelector(".game-stage");
   const gameState = {
     currentScreen: SCREEN_STATES.MAIN_MENU,
     currentLevel: 1,
     unlockedLevels: [1],
     completedLevels: [],
+    achievements: [],
     score: 0,
     timer: 0,
     levelElapsedTime: 0,
@@ -95,6 +140,7 @@
     soundEnabled: true,
     musicEnabled: true,
     masterVolume: 0.7,
+    displayScale: 1,
   };
 
   let context;
@@ -142,6 +188,9 @@
       gameState.soundEnabled = savedData.soundEnabled;
       gameState.musicEnabled = savedData.musicEnabled;
       gameState.masterVolume = savedData.masterVolume;
+      gameState.displayScale = savedData.displayScale;
+      gameState.achievements = savedData.achievements;
+      applyDisplayScale();
       bestScore = savedData.bestScore;
       particles = createParticles();
       frameLoopStarted = true;
@@ -326,10 +375,12 @@
     const defaults = {
       unlockedLevels: [1],
       completedLevels: [],
+      achievements: [],
       bestScore: 0,
       soundEnabled: true,
       musicEnabled: true,
       masterVolume: 0.7,
+      displayScale: 1,
     };
 
     try {
@@ -359,10 +410,22 @@
       const unlockedLevels = LEVEL_CONFIGS
         .filter((level) => level.id <= completedLevels.length + 1)
         .map((level) => level.id);
+      const achievements = new Set(
+        Array.isArray(saved.achievements)
+          ? saved.achievements.filter((id) => ACHIEVEMENT_IDS.has(id))
+          : [],
+      );
+      if (completedLevels.length > 0) {
+        achievements.add("first-connection");
+      }
+      for (const levelId of completedLevels) {
+        achievements.add(LEVEL_ACHIEVEMENTS[levelId]);
+      }
 
       return {
         unlockedLevels: unlockedLevels.sort((a, b) => a - b),
         completedLevels: completedLevels.sort((a, b) => a - b),
+        achievements: [...achievements],
         bestScore:
           Number.isFinite(saved.bestScore) && saved.bestScore >= 0
             ? Math.floor(saved.bestScore)
@@ -377,6 +440,9 @@
           saved.masterVolume <= 1
             ? saved.masterVolume
             : 0.7,
+        displayScale: DISPLAY_SCALE_OPTIONS.includes(saved.displayScale)
+          ? saved.displayScale
+          : 1,
       };
     } catch (error) {
       console.warn("Unable to load saved game data; using defaults.", error);
@@ -391,15 +457,52 @@
         JSON.stringify({
           unlockedLevels: gameState.unlockedLevels,
           completedLevels: gameState.completedLevels,
+          achievements: gameState.achievements,
           bestScore,
           soundEnabled: gameState.soundEnabled,
           musicEnabled: gameState.musicEnabled,
           masterVolume: gameState.masterVolume,
+          displayScale: gameState.displayScale,
         }),
       );
     } catch (error) {
       console.warn("Unable to save game data.", error);
     }
+  }
+
+  function applyDisplayScale() {
+    gameStage?.style.setProperty(
+      "--display-scale",
+      String(gameState.displayScale),
+    );
+  }
+
+  function setDisplayScale(scale) {
+    const value = Number(scale);
+    if (!DISPLAY_SCALE_OPTIONS.includes(value)) {
+      return false;
+    }
+
+    gameState.displayScale = value;
+    applyDisplayScale();
+    saveGameData();
+    return true;
+  }
+
+  function awardAchievement(achievementId) {
+    const achievement = ACHIEVEMENTS.find(({ id }) => id === achievementId);
+    if (!achievement || gameState.achievements.includes(achievementId)) {
+      return false;
+    }
+
+    gameState.achievements.push(achievementId);
+    saveGameData();
+    window.reefHud?.notify(
+      "achievement-unlocked",
+      `Achievement unlocked: ${achievement.title}.`,
+      4800,
+    );
+    return true;
   }
 
   function applyMasterVolume() {
@@ -648,6 +751,7 @@
     gameState.currentLevel = firstLevel.id;
     gameState.unlockedLevels = [firstLevel.id];
     gameState.completedLevels = [];
+    gameState.achievements = [];
     gameState.score = 0;
     gameState.timer = 0;
     gameState.levelElapsedTime = 0;
@@ -712,6 +816,7 @@
     }
 
     playAudioCue("complete");
+    awardAchievement(LEVEL_ACHIEVEMENTS[gameState.currentLevel]);
     if (!gameState.completedLevels.includes(gameState.currentLevel)) {
       gameState.completedLevels.push(gameState.currentLevel);
       gameState.completedLevels.sort((a, b) => a - b);
@@ -760,6 +865,8 @@
       SCREEN_STATES.LEVEL_SELECT,
       SCREEN_STATES.HOW_TO_PLAY,
       SCREEN_STATES.SETTINGS,
+      SCREEN_STATES.CREDITS,
+      SCREEN_STATES.PROGRESS,
     ];
     if (!navigableScreens.includes(screen)) {
       return false;
@@ -1378,6 +1485,7 @@
     gameState.networkStatus = "CONNECTED";
     updateNodeConnections();
     updateNetworkStats();
+    awardAchievement("first-connection");
     window.reefHud?.notify(
       "connection-success",
       `Connection established: ${startNodeId} → ${endNodeId}.`,
@@ -2748,6 +2856,7 @@
     state: gameState,
     screens: SCREEN_STATES,
     levels: LEVEL_CONFIGS,
+    achievements: ACHIEVEMENTS,
     initGame,
     startLevel,
     loadLevel,
@@ -2773,6 +2882,7 @@
     setSoundEnabled,
     setMusicEnabled,
     setMasterVolume,
+    setDisplayScale,
     activateAudio,
     playAudioCue,
     resetProgress,
