@@ -1275,7 +1275,20 @@
     const discoveryDetail = document.createElement("p");
     discoveryDetail.textContent = entry.discovery.detail;
     discovery.append(discoveryHeading, discoveryDetail);
-    article.append(missionHeading, missions, discovery);
+
+    const clue = document.createElement("div");
+    clue.className = "journal-discovery journal-clue";
+    clue.dataset.found = String(Boolean(entry.environmentalClue?.found));
+    const clueHeading = document.createElement("strong");
+    clueHeading.textContent = entry.environmentalClue?.found
+      ? `REEF FEATURE LOGGED · ${entry.environmentalClue.title}`
+      : entry.unlocked
+        ? "UNEXAMINED REEF FEATURE"
+        : "REEF FEATURE SEALED";
+    const clueDetail = document.createElement("p");
+    clueDetail.textContent = entry.environmentalClue?.detail || "";
+    clue.append(clueHeading, clueDetail);
+    article.append(missionHeading, missions, discovery, clue);
     return article;
   }
 
@@ -1283,7 +1296,7 @@
     const summary = game.getCampaignSummary();
     setText(
       elements.journalCampaignSummary,
-      `${summary.levelsCompleted}/5 campaign sectors · ${summary.totalMissionsCompleted} campaign missions · ${summary.cooperativeMissionsCompleted}/5 team missions · ${summary.cooperativeChallengesCompleted}/5 team challenges · ${summary.discoveriesFound}/${summary.totalDiscoveries} campaign records · ${summary.bestStars}/${summary.totalBestStars} best stars`,
+      `${summary.levelsCompleted}/5 campaign sectors · ${summary.totalMissionsCompleted} campaign missions · ${summary.cooperativeMissionsCompleted}/5 team missions · ${summary.cooperativeChallengesCompleted}/5 team challenges · ${summary.discoveriesFound}/${summary.totalDiscoveries} campaign records · ${summary.cluesFound ?? 0}/${summary.totalClues ?? 5} reef features · ${summary.bestStars}/${summary.totalBestStars} best stars`,
     );
     const entries = game.getCampaignJournal().map(renderJournalEntry);
     elements.journalEntries.replaceChildren(...entries);
@@ -1919,7 +1932,10 @@
     game.activateAudio();
     game.playAudioCue("ui");
     const levelId = Number(elements.levelSelect.value);
-    if (!game.startLevel(levelId)) {
+    const mode = ["COOP", "PRACTICE"].includes(game.state.activeMode)
+      ? game.state.activeMode
+      : "CAMPAIGN";
+    if (!game.startLevel(levelId, mode)) {
       elements.levelSelect.value = String(game.state.currentLevel);
     }
   });

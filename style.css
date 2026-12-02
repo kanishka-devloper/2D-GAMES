@@ -1907,6 +1907,10 @@ input:focus-visible,
   border-color: #9bfff0;
 }
 
+.journal-clue[data-found="true"] {
+  border-color: #8fd6ff;
+}
+
 .journal-discovery strong {
   color: #9edce0;
   font-size: 7px;

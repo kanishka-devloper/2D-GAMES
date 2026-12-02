@@ -24,10 +24,13 @@ next one. Progress and preferences are saved in the browser.
 - Five distinct, progressively challenging levels with sequential unlocks and
   replay support.
 - Layered, level-specific Canvas scenery, energy nodes, rails, and barriers:
-  bright reef light, electrical currents, pressure-depth rings, tidal flows,
-  and a dramatic final-sector atmosphere.
-- Cached reef backdrops, bioluminescent coral and node lighting, drifting
-  bubbles, and pooled connection/completion particles.
+  bright shallow reef light and reef fish in Sector 1, electric currents in
+  Sector 2, deep-sea organisms and pressure-depth rings in Sector 3, tidal
+  flows and barrier pylons in Sector 4, and an advanced bioluminescent network
+  atmosphere in Sector 5.
+- Cached reef backdrops, bioluminescent coral and node lighting reactive to
+  sector restoration, swimming fish schools, drifting bubbles, pooled effect
+  particles, and non-blocking environmental events.
 - Subtle level-introduction transitions and environmental motion that respects
   the operating system's reduced-motion preference.
 - Node selection and constrained dragging with rail endpoints that follow.
@@ -38,11 +41,15 @@ next one. Progress and preferences are saved in the browser.
   progress dashboard, pause, and victory screens.
 - A connected five-sector campaign story with skippable briefings,
   story-aware transitions, and a final narrative conclusion.
-- One optional, clickable reef discovery per campaign sector, saved in the
-  Field Journal with locked story records and per-level mission progress.
+- One optional, clickable reef discovery and one inspectable environmental reef
+  feature per campaign sector, saved in the Field Journal with locked story
+  records and per-level mission progress.
 - Two optional side missions per sector, based on existing discovery, routing,
   charge-reserve, and timer mechanics. Score rewards are claimed once and never
   gate campaign progression.
+- Game Modes screen offering Single Player Campaign, turn-based Local Co-op
+  (Player 1 Arrows/Enter/H/E, Player 2 WASD/F/Q/R) with a Team Progress
+  dashboard, co-op missions/challenges/achievements, and no-save Practice mode.
 - Seven event-based achievements, unlocked only by their corresponding valid
   gameplay events or sector completions.
 - Easy, Normal, and Hard difficulty modes that adjust level timers, hint
@@ -164,9 +171,10 @@ deployment. Audio begins only after a click or other user interaction.
     campaign score.
 11. **Credits** contains the project overview and technical showcase. No
    developer name or third-party assets are identified in the project.
-12. During a dive, click the glowing discovery marker or focus the canvas and
-    press **E** to log it. Open **Field Log** to read unlocked story entries,
-    discoveries, main missions, and optional side-mission status. The journal
+12. During a dive, click the glowing discovery marker or environmental reef
+    feature (or focus the canvas and press **E** / **R** in co-op) to log it.
+    Open **Field Log** to read unlocked story entries, discoveries, reef
+    features, main missions, and optional side-mission status. The journal
     pauses an active dive and resumes it when closed.
 13. During a dive, focus the game canvas and use **Arrow keys** to move node
     focus, **Enter** or **Space** to select, **H** to request a hint, and

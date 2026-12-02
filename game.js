@@ -7,91 +7,133 @@
   const PARTICLE_COUNT = 72;
   const BUBBLE_COUNT = 16;
   const EFFECT_PARTICLE_COUNT = 96;
+  const FISH_POOL_SIZE = 8;
+  const ORGANISM_POOL_SIZE = 10;
   const ENVIRONMENT_THEMES = Object.freeze({
     1: {
-      surface: "#09203a",
-      midwater: "#0b3d55",
-      lower: "#0b5660",
-      deep: "#031b31",
-      glow: "rgba(44, 197, 178, 0.2)",
-      haze: "rgba(57, 224, 206, 0.09)",
-      reef: "#073146",
-      shelf: "#1a5060",
-      ray: "#b9fff0",
-      current: "#42d5cb",
-      coral: "#45f0e2",
-      coralAccent: "#a77aff",
-      particle: "#d9ffff",
+      surface: "#09233f",
+      midwater: "#0c445d",
+      lower: "#0d5d67",
+      deep: "#031c33",
+      glow: "rgba(52, 214, 192, 0.24)",
+      haze: "rgba(68, 232, 214, 0.11)",
+      reef: "#07344a",
+      shelf: "#1c5768",
+      ray: "#c6fff2",
+      current: "#46e0d4",
+      coral: "#4cf5e6",
+      coralAccent: "#ff8fb8",
+      particle: "#dfffff",
       activeRail: "#53f5ff",
       atmosphere: "calm",
+      rayAlphaScale: 1.25,
+      fishCount: 7,
+      fishColors: ["#7fffe8", "#ffd485", "#ff9ec4"],
+      organismCount: 0,
+      currentSpeed: 0.7,
+      swayMultiplier: 1,
+      depthVignette: 0.45,
+      causticStrength: 0.12,
     },
     2: {
-      surface: "#081a39",
-      midwater: "#123d6a",
-      lower: "#075a78",
-      deep: "#06182f",
-      glow: "rgba(45, 136, 232, 0.2)",
-      haze: "rgba(72, 179, 255, 0.1)",
-      reef: "#0a3152",
-      shelf: "#164c69",
-      ray: "#9bdcff",
-      current: "#40bfff",
-      coral: "#48d9ff",
-      coralAccent: "#8c8dff",
-      particle: "#bcecff",
+      surface: "#071a3c",
+      midwater: "#114174",
+      lower: "#076084",
+      deep: "#051731",
+      glow: "rgba(45, 148, 248, 0.24)",
+      haze: "rgba(78, 190, 255, 0.12)",
+      reef: "#0a3256",
+      shelf: "#165070",
+      ray: "#a2e0ff",
+      current: "#44c8ff",
+      coral: "#4ce0ff",
+      coralAccent: "#9a94ff",
+      particle: "#c2eeff",
       activeRail: "#59caff",
       atmosphere: "current",
+      rayAlphaScale: 0.95,
+      fishCount: 5,
+      fishColors: ["#7ae4ff", "#b0b8ff", "#6fffe8"],
+      organismCount: 3,
+      currentSpeed: 1.35,
+      swayMultiplier: 1.2,
+      depthVignette: 0.56,
+      causticStrength: 0.06,
     },
     3: {
-      surface: "#07142b",
-      midwater: "#0a2945",
-      lower: "#123c5b",
-      deep: "#020d21",
-      glow: "rgba(61, 120, 176, 0.16)",
-      haze: "rgba(107, 168, 214, 0.065)",
-      reef: "#08263e",
-      shelf: "#16445b",
-      ray: "#a9d8ff",
-      current: "#68b5e7",
-      coral: "#52cde0",
-      coralAccent: "#8c8aff",
-      particle: "#c5e5ff",
+      surface: "#051024",
+      midwater: "#08223d",
+      lower: "#0f3350",
+      deep: "#020919",
+      glow: "rgba(58, 126, 186, 0.17)",
+      haze: "rgba(104, 172, 224, 0.075)",
+      reef: "#061f36",
+      shelf: "#133b52",
+      ray: "#9fd4ff",
+      current: "#65b5eb",
+      coral: "#4ecde3",
+      coralAccent: "#8b8cff",
+      particle: "#c2e4ff",
       activeRail: "#6bd5ff",
       atmosphere: "pressure",
+      rayAlphaScale: 0.48,
+      fishCount: 3,
+      fishColors: ["#80cfff", "#99b7ff"],
+      organismCount: 8,
+      currentSpeed: 0.8,
+      swayMultiplier: 0.85,
+      depthVignette: 0.76,
+      causticStrength: 0.02,
     },
     4: {
-      surface: "#061b32",
-      midwater: "#0a4055",
-      lower: "#0c5961",
-      deep: "#03172d",
-      glow: "rgba(32, 174, 178, 0.18)",
-      haze: "rgba(80, 219, 211, 0.085)",
-      reef: "#073447",
-      shelf: "#174e61",
-      ray: "#a1fff1",
-      current: "#3de6d0",
-      coral: "#40e4d7",
-      coralAccent: "#9f89ff",
-      particle: "#c9fff5",
+      surface: "#051d36",
+      midwater: "#0a435a",
+      lower: "#0c5e67",
+      deep: "#03162c",
+      glow: "rgba(38, 188, 192, 0.21)",
+      haze: "rgba(86, 228, 218, 0.1)",
+      reef: "#07364a",
+      shelf: "#175266",
+      ray: "#a6fff3",
+      current: "#3ef0d8",
+      coral: "#42ecd9",
+      coralAccent: "#a490ff",
+      particle: "#cefff7",
       activeRail: "#5cffe4",
-      atmosphere: "current",
+      atmosphere: "tidal",
+      rayAlphaScale: 0.9,
+      fishCount: 6,
+      fishColors: ["#6efbe4", "#9be7ff", "#b8a7ff"],
+      organismCount: 4,
+      currentSpeed: 1.75,
+      swayMultiplier: 1.48,
+      depthVignette: 0.54,
+      causticStrength: 0.07,
     },
     5: {
-      surface: "#0b102b",
-      midwater: "#18294f",
-      lower: "#173d62",
-      deep: "#030b20",
-      glow: "rgba(133, 87, 210, 0.2)",
-      haze: "rgba(103, 148, 237, 0.085)",
-      reef: "#171e43",
-      shelf: "#243b5a",
-      ray: "#d4bdff",
-      current: "#8caeff",
-      coral: "#7be9ed",
-      coralAccent: "#c18cff",
-      particle: "#ded7ff",
+      surface: "#090f2b",
+      midwater: "#162752",
+      lower: "#153d68",
+      deep: "#020a1f",
+      glow: "rgba(142, 96, 224, 0.24)",
+      haze: "rgba(108, 162, 245, 0.1)",
+      reef: "#141d44",
+      shelf: "#223b5e",
+      ray: "#dbc6ff",
+      current: "#8fb6ff",
+      coral: "#7cf0f2",
+      coralAccent: "#c895ff",
+      particle: "#e4ddff",
       activeRail: "#8fe9ff",
       atmosphere: "final",
+      rayAlphaScale: 1.2,
+      fishCount: 6,
+      fishColors: ["#8ff5ff", "#d4adff", "#ffe296"],
+      organismCount: 7,
+      currentSpeed: 1.15,
+      swayMultiplier: 1.15,
+      depthVignette: 0.62,
+      causticStrength: 0.08,
     },
   });
   const LIGHT_RAYS = Object.freeze([
@@ -305,6 +347,17 @@
         color: "#b8fff0",
         glyph: "◈",
       },
+      environmentalObject: {
+        id: "nursery-coral",
+        kind: "coral",
+        title: "Glowing Staghorn Cluster",
+        detail:
+          "Young coral polyps along the nursery shelf flicker in time with the intake pulse, waiting for warm shallow currents.",
+        x: 304,
+        y: 576,
+        radius: 22,
+        color: "#6fffe6",
+      },
       sideMissions: [
         {
           id: "echo-shell-1",
@@ -339,6 +392,17 @@
           "This prism refracts the charged stream into a clear cyan signature, confirming the safe route through the shelf.",
         color: "#9bdcff",
         glyph: "◇",
+      },
+      environmentalObject: {
+        id: "shelf-crystal",
+        kind: "crystal",
+        title: "Resonant Quartz Node",
+        detail:
+          "A natural crystal shard hums when cyan charge flows cleanly along the upper shelf without draining the reserve.",
+        x: 966,
+        y: 152,
+        radius: 22,
+        color: "#7be5ff",
       },
       sideMissions: [
         {
@@ -375,6 +439,17 @@
         color: "#b8dfff",
         glyph: "▣",
       },
+      environmentalObject: {
+        id: "trench-marker",
+        kind: "marker",
+        title: "Ancient Regulator Buoy",
+        detail:
+          "Etched depth rings mark where earlier reef engineers calibrated the trench autoclave against rising abyssal pressure.",
+        x: 304,
+        y: 576,
+        radius: 22,
+        color: "#93d8ff",
+      },
       sideMissions: [
         {
           id: "pressure-tablet-3",
@@ -409,6 +484,17 @@
           "Its paired markers align with the upper and lower gate cycle, revealing the safe moment to route the current.",
         color: "#a1fff1",
         glyph: "✧",
+      },
+      environmentalObject: {
+        id: "tidal-fragment",
+        kind: "fragment",
+        title: "Tidal Gate Conduit",
+        detail:
+          "Barnacle-covered brass relays echo the six-beat rhythm of the twin reef gates across the channel.",
+        x: 966,
+        y: 576,
+        radius: 22,
+        color: "#78ffe8",
       },
       sideMissions: [
         {
@@ -447,6 +533,17 @@
         color: "#e5c4ff",
         glyph: "✦",
       },
+      environmentalObject: {
+        id: "autoclave-sigil",
+        kind: "sigil",
+        title: "Sunken Network Sigil",
+        detail:
+          "Five interlocking stone grooves mirror the sectors of the reef, ready to carry one unified living current.",
+        x: 304,
+        y: 152,
+        radius: 22,
+        color: "#d6b8ff",
+      },
       sideMissions: [
         {
           id: "reef-heart-5",
@@ -467,6 +564,9 @@
   ]);
   const DISCOVERY_IDS = new Set(
     CAMPAIGN_STORY.map(({ discovery }) => discovery.id),
+  );
+  const CLUE_IDS = new Set(
+    CAMPAIGN_STORY.map(({ environmentalObject }) => environmentalObject.id),
   );
   const SIDE_MISSION_IDS = new Set(
     CAMPAIGN_STORY.flatMap(({ sideMissions }) =>
@@ -608,6 +708,7 @@
     dailyChallengeCompletions: 0,
     dailyChallenge: null,
     discoveredObjects: [],
+    discoveredClues: [],
     completedSideMissions: [],
     cooperativeProgress: null,
     cooperativeRun: null,
@@ -624,10 +725,13 @@
   let bubbles = [];
   let effectParticles = [];
   let effectParticleCursor = 0;
+  let reefFish = [];
+  let deepOrganisms = [];
   let currentNodes = [];
   let currentRails = [];
   let currentBarriers = [];
   let hoveredNodeId = null;
+  let hoveredEnvironmentalId = null;
   let keyboardFocusNodeId = null;
   let dragSession = null;
   let pendingStartNodeId = null;
@@ -647,6 +751,11 @@
   let levelTransitionAnimation = null;
   let levelHeadingAnimation = null;
   let environmentPulse = 0;
+  let environmentalEvent = null;
+  let schoolEvent = null;
+  let schoolEventCooldown = 14;
+  let lastTidalGatesOpen = false;
+  let lastSterilizationMilestone = 0;
   let nearCompletionNotified = false;
   let invalidFeedbackCount = 0;
   let lastInvalidFeedbackKey = "";
@@ -697,6 +806,7 @@
         savedData.dailyChallengeCompletions;
       gameState.dailyChallenge = savedData.dailyChallenge;
       gameState.discoveredObjects = savedData.discoveredObjects;
+      gameState.discoveredClues = savedData.discoveredClues;
       gameState.completedSideMissions = savedData.completedSideMissions;
       gameState.cooperativeProgress = readCooperativeProgress();
       applyDisplayScale();
@@ -704,6 +814,8 @@
       particles = createParticles();
       bubbles = createBubbles();
       effectParticles = createEffectParticlePool();
+      reefFish = createReefFishPool();
+      deepOrganisms = createDeepOrganismPool();
       refreshBackgroundCache();
       frameLoopStarted = true;
       requestAnimationFrame(gameLoop);
@@ -1088,6 +1200,7 @@
       completedMissions: [],
       completedChallenges: [],
       discoveredObjects: [],
+      discoveredClues: [],
       achievements: [],
       totals: {
         attempts: 0,
@@ -1178,6 +1291,7 @@
         COOPERATIVE_CHALLENGE_IDS,
       ),
       discoveredObjects: uniqueIds(saved.discoveredObjects, discoveries),
+      discoveredClues: uniqueIds(saved.discoveredClues, CLUE_IDS),
       achievements: uniqueIds(
         saved.achievements,
         COOPERATIVE_ACHIEVEMENT_IDS,
@@ -1649,6 +1763,7 @@
       dailyChallengeCompletions: 0,
       dailyChallenge: createDailyChallengeRecord(today),
       discoveredObjects: [],
+      discoveredClues: [],
       completedSideMissions: [],
     };
 
@@ -1705,6 +1820,13 @@
             : [],
         ),
       ];
+      const discoveredClues = [
+        ...new Set(
+          Array.isArray(saved.discoveredClues)
+            ? saved.discoveredClues.filter((id) => CLUE_IDS.has(id))
+            : [],
+        ),
+      ];
       const completedSideMissions = [
         ...new Set(
           Array.isArray(saved.completedSideMissions)
@@ -1754,6 +1876,7 @@
             : 0,
         dailyChallenge,
         discoveredObjects,
+        discoveredClues,
         completedSideMissions,
       };
     } catch (error) {
@@ -1782,6 +1905,7 @@
             gameState.dailyChallengeCompletions,
           dailyChallenge: gameState.dailyChallenge,
           discoveredObjects: gameState.discoveredObjects,
+          discoveredClues: gameState.discoveredClues,
           completedSideMissions: gameState.completedSideMissions,
         }),
       );
@@ -2114,6 +2238,9 @@
     }
 
     const unlocked = gameState.unlockedLevels.includes(levelId);
+    const previewUnlocked =
+      unlocked ||
+      (gameState.activeMode === "PRACTICE" && gameState.currentLevel === levelId);
     const completed = gameState.completedLevels.includes(levelId);
     const isCurrent =
       gameState.currentLevel === levelId &&
@@ -2129,6 +2256,14 @@
         story.discovery.id,
       );
     const discoveryFound = campaignDiscoveryFound || teamDiscoveryFound;
+    const campaignClueFound = gameState.discoveredClues.includes(
+      story.environmentalObject.id,
+    );
+    const teamClueFound =
+      gameState.cooperativeProgress.discoveredClues.includes(
+        story.environmentalObject.id,
+      );
+    const clueFound = campaignClueFound || teamClueFound;
     const cooperativeMission = getCooperativeMission(levelId);
     const cooperativeChallenge = getCooperativeChallenge(levelId);
     const cooperativeUnlocked =
@@ -2136,8 +2271,10 @@
     return {
       id: levelId,
       name: level.name,
-      title: unlocked ? story.introTitle : `SEALED RECORD // SECTOR ${levelId}`,
-      intro: unlocked
+      title: previewUnlocked
+        ? story.introTitle
+        : `SEALED RECORD // SECTOR ${levelId}`,
+      intro: previewUnlocked
         ? story.intro
         : "Complete the previous sector to access this story record.",
       journalEntry: unlocked
@@ -2154,13 +2291,13 @@
       unlocked,
       completed,
       mainMission: {
-        title: unlocked ? `Restore ${level.name}` : "Sealed main mission",
-        description: unlocked
+        title: previewUnlocked ? `Restore ${level.name}` : "Sealed main mission",
+        description: previewUnlocked
           ? level.objective
           : "Complete the previous sector to reveal this mission.",
         status: completed
           ? "COMPLETED"
-          : !unlocked
+          : !previewUnlocked
             ? "LOCKED"
             : isCurrent
               ? "IN PROGRESS"
@@ -2213,6 +2350,21 @@
           : "Complete the previous sector to access this discovery record.",
         found: discoveryFound,
         foundByTeam: teamDiscoveryFound,
+        unlocked,
+      },
+      environmentalClue: {
+        id: story.environmentalObject.id,
+        title: unlocked
+          ? clueFound
+            ? story.environmentalObject.title
+            : "Unexamined Reef Feature"
+          : "Sealed Reef Feature",
+        detail: unlocked
+          ? clueFound
+            ? `${story.environmentalObject.detail}${teamClueFound && !campaignClueFound ? " Examined by a local co-op team." : ""}`
+            : "Inspect the glowing reef formation in this sector's margin to record an environmental note."
+          : "Complete the previous sector to examine this reef feature.",
+        found: clueFound,
         unlocked,
       },
       cooperativeMission: {
@@ -2277,6 +2429,8 @@
         gameState.completedSideMissions.length,
       discoveriesFound: gameState.discoveredObjects.length,
       totalDiscoveries: DISCOVERY_IDS.size,
+      cluesFound: gameState.discoveredClues.length,
+      totalClues: CLUE_IDS.size,
       bestStars,
       totalBestStars: LEVEL_CONFIGS.length * 3,
       bestScore,
@@ -2308,6 +2462,13 @@
 
     discoveries.push(story.discovery.id);
     environmentPulse = 1;
+    triggerEnvironmentalEvent("bioluminescent-bloom", {
+      x: DISCOVERY_HOTSPOT.x,
+      y: DISCOVERY_HOTSPOT.y,
+      color: story.discovery.color,
+      duration: 2.2,
+      intensity: 0.9,
+    });
     emitEffectParticles(
       640,
       145,
@@ -2332,6 +2493,65 @@
     if (isCampaign && discoveries.length === DISCOVERY_IDS.size) {
       awardAchievement("reef-archivist");
     }
+    window.reefHud?.update();
+    return true;
+  }
+
+  function isEnvironmentalClueCollected(clueId) {
+    if (gameState.activeMode === "COOP") {
+      return gameState.cooperativeProgress.discoveredClues.includes(clueId);
+    }
+    if (gameState.activeMode === "CAMPAIGN") {
+      return gameState.discoveredClues.includes(clueId);
+    }
+    return false;
+  }
+
+  function collectEnvironmentalClue() {
+    const story = CAMPAIGN_STORY[gameState.currentLevel - 1];
+    const clue = story?.environmentalObject;
+    if (
+      gameState.currentScreen !== SCREEN_STATES.PLAYING ||
+      !gameState.isRunning ||
+      !clue
+    ) {
+      return false;
+    }
+
+    const isCampaign = gameState.activeMode === "CAMPAIGN";
+    const isCooperative = gameState.activeMode === "COOP";
+    if (!isCampaign && !isCooperative) {
+      return false;
+    }
+
+    const clues = isCampaign
+      ? gameState.discoveredClues
+      : gameState.cooperativeProgress.discoveredClues;
+    if (clues.includes(clue.id)) {
+      return false;
+    }
+
+    clues.push(clue.id);
+    environmentPulse = 1;
+    playAudioCue("connect");
+    triggerEnvironmentalEvent("bioluminescent-bloom", {
+      x: clue.x,
+      y: clue.y,
+      color: clue.color,
+      duration: 2.1,
+      intensity: 0.85,
+    });
+    emitEffectParticles(clue.x, clue.y, 18, clue.color, 46);
+    if (isCampaign) {
+      saveGameData();
+    } else {
+      saveCooperativeProgress();
+    }
+    window.reefHud?.notify(
+      "discovery-found",
+      `${clue.title}: ${clue.detail}`,
+      5200,
+    );
     window.reefHud?.update();
     return true;
   }
@@ -2711,7 +2931,13 @@
     invalidNodeIds.clear();
     invalidHighlightTime = 0;
     hoveredNodeId = null;
+    hoveredEnvironmentalId = null;
     environmentPulse = 0;
+    environmentalEvent = null;
+    schoolEvent = null;
+    schoolEventCooldown = 12;
+    lastTidalGatesOpen = false;
+    lastSterilizationMilestone = 0;
     nearCompletionNotified = false;
     invalidFeedbackCount = 0;
     lastInvalidFeedbackKey = "";
@@ -3300,6 +3526,7 @@
     gameState.unlockedLevels = [firstLevel.id];
     gameState.completedLevels = [];
     gameState.discoveredObjects = [];
+    gameState.discoveredClues = [];
     gameState.completedSideMissions = [];
     pendingStoryLevelId = null;
     pendingStoryMode = "CAMPAIGN";
@@ -3474,7 +3701,18 @@
     gameState.currentScreen = isFinal
       ? SCREEN_STATES.FINAL_VICTORY
       : SCREEN_STATES.LEVEL_COMPLETE;
+    triggerEnvironmentalEvent(
+      isFinal ? "final-victory-bloom" : "objective-energy-pulse",
+      {
+        x: WIDTH / 2,
+        y: HEIGHT / 2,
+        color: isFinal ? "#e2b8ff" : getEnvironmentTheme().coral,
+        duration: isFinal ? 3.8 : 2.2,
+        intensity: isFinal ? 1 : 0.85,
+      },
+    );
     if (isFinal) {
+      triggerSchoolOfFish(true);
       playAudioCue("victory");
     }
     saveCooperativeProgress();
@@ -3511,6 +3749,21 @@
     const target = currentNodes.find((node) => node.type === "target");
     const theme = getEnvironmentTheme();
     environmentPulse = 1;
+    triggerEnvironmentalEvent(
+      isFinalCampaignCompletion
+        ? "final-victory-bloom"
+        : "objective-energy-pulse",
+      {
+        x: target?.x ?? WIDTH / 2,
+        y: target?.y ?? HEIGHT / 2,
+        color: isFinalCampaignCompletion ? theme.coralAccent : theme.activeRail,
+        duration: isFinalCampaignCompletion ? 4.2 : 2.4,
+        intensity: isFinalCampaignCompletion ? 1 : 0.9,
+      },
+    );
+    if (isFinalCampaignCompletion) {
+      triggerSchoolOfFish(true);
+    }
     emitEffectParticles(
       target?.x ?? WIDTH / 2,
       target?.y ?? HEIGHT / 2,
@@ -3610,6 +3863,7 @@
 
   function returnToMenu() {
     if (
+      gameState.activeMode === "CAMPAIGN" &&
       [SCREEN_STATES.PLAYING, SCREEN_STATES.PAUSED].includes(
         gameState.currentScreen,
       )
@@ -3696,6 +3950,7 @@
     if (!paused) {
       visualTime += movementDelta;
       environmentPulse = Math.max(0, environmentPulse - frameTime * 1.8);
+      updateEnvironmentalSystems(frameTime, movementDelta);
     }
 
     const gameplayActive =
@@ -3927,6 +4182,19 @@
     gameState.score +=
       (gameState.sterilizationProgress - previousProgress) * 2;
 
+    const milestone = Math.floor(gameState.sterilizationProgress / 25) * 25;
+    if (milestone >= 50 && milestone > lastSterilizationMilestone) {
+      lastSterilizationMilestone = milestone;
+      const targetNode = currentNodes.find((node) => node.type === "target");
+      triggerEnvironmentalEvent("objective-energy-pulse", {
+        x: targetNode?.x ?? WIDTH / 2,
+        y: targetNode?.y ?? HEIGHT / 2,
+        color: getEnvironmentTheme().activeRail,
+        duration: 1.6,
+        intensity: 0.72,
+      });
+    }
+
     if (
       gameState.sterilizationProgress >= 75 &&
       !nearCompletionNotified
@@ -3959,11 +4227,14 @@
     if (gameState.activeMode === "CAMPAIGN") {
       bestScore = Math.max(bestScore, gameState.score);
       recordCampaignFailure();
-    } else {
+      saveGameData();
+    } else if (gameState.activeMode === "DAILY") {
       gameState.dailyChallenge.failures =
         (gameState.dailyChallenge.failures || 0) + 1;
+      saveGameData();
+    } else if (gameState.activeMode === "COOP") {
+      saveCooperativeProgress();
     }
-    saveGameData();
     window.reefHud?.notify(
       reason === "pressure" ? "pressure-warning" : "dive-failure",
       reason === "pressure"
@@ -4071,6 +4342,19 @@
       rail.blocked = rail.baseBlocked || closedGate;
       rail.energyFlow = rail.active && !rail.blocked;
     }
+    const allOpen =
+      currentBarriers.length > 0 &&
+      currentBarriers.every((barrier) => barrier.open);
+    if (allOpen && !lastTidalGatesOpen && gameState.isRunning) {
+      triggerEnvironmentalEvent("gentle-current-surge", {
+        x: WIDTH / 2,
+        y: HEIGHT / 2,
+        color: getEnvironmentTheme().current,
+        duration: 2.0,
+        intensity: 0.75,
+      });
+    }
+    lastTidalGatesOpen = allOpen;
     updateNodeConnections();
   }
 
@@ -4316,6 +4600,14 @@
     environmentPulse = 1;
     playAudioCue("connect");
     const connectionPoint = getRailPoint(rail, 0.5, railPointScratch);
+    triggerEnvironmentalEvent("reef-light-reaction", {
+      x: connectionPoint.x,
+      y: connectionPoint.y,
+      color: getEnvironmentTheme().activeRail,
+      duration: 1.4,
+      intensity: 0.7,
+    });
+    nudgeReefFish(connectionPoint.x, connectionPoint.y);
     emitEffectParticles(
       connectionPoint.x,
       connectionPoint.y,
@@ -4545,6 +4837,8 @@
       if (input.action === "discovery") {
         if (collectCurrentDiscovery()) {
           announceKeyboardStatus("Shared discovery logged in the reef journal.");
+        } else if (collectEnvironmentalClue()) {
+          announceKeyboardStatus("Reef feature logged in the field journal.");
         }
         return;
       }
@@ -4553,6 +4847,9 @@
       if (collectCurrentDiscovery()) {
         event.preventDefault();
         announceKeyboardStatus("Discovery logged in the reef journal.");
+      } else if (collectEnvironmentalClue()) {
+        event.preventDefault();
+        announceKeyboardStatus("Reef feature logged in the field journal.");
       }
       return;
     } else if (event.key === "h" || event.key === "H") {
@@ -4675,6 +4972,23 @@
     );
   }
 
+  function isEnvironmentalObjectAtPosition(position) {
+    const clue = CAMPAIGN_STORY[gameState.currentLevel - 1]?.environmentalObject;
+    if (
+      !["CAMPAIGN", "COOP"].includes(gameState.activeMode) ||
+      gameState.currentScreen !== SCREEN_STATES.PLAYING ||
+      !gameState.isRunning ||
+      !clue ||
+      isEnvironmentalClueCollected(clue.id)
+    ) {
+      return false;
+    }
+
+    return (
+      Math.hypot(position.x - clue.x, position.y - clue.y) <= clue.radius
+    );
+  }
+
   function handleNodePointerDown(event) {
     if (
       dragSession ||
@@ -4696,6 +5010,11 @@
     const node = findNodeAtPosition(position);
     if (!node && isDiscoveryAtPosition(position)) {
       collectCurrentDiscovery();
+      event.preventDefault();
+      return;
+    }
+    if (!node && isEnvironmentalObjectAtPosition(position)) {
+      collectEnvironmentalClue();
       event.preventDefault();
       return;
     }
@@ -5118,11 +5437,19 @@
 
     const node = position ? findNodeAtPosition(position) : null;
     const discoveryHovered = position && isDiscoveryAtPosition(position);
+    const clueHovered = position && isEnvironmentalObjectAtPosition(position);
     hoveredNodeId = node ? node.id : null;
-    canvas.style.cursor = node || discoveryHovered ? "pointer" : "default";
+    hoveredEnvironmentalId = discoveryHovered
+      ? "discovery"
+      : clueHovered
+        ? "clue"
+        : null;
+    canvas.style.cursor =
+      node || discoveryHovered || clueHovered ? "pointer" : "default";
   }
 
   function clearNodeHover() {
+    hoveredEnvironmentalId = null;
     if (document.activeElement === canvas && keyboardFocusNodeId) {
       hoveredNodeId = keyboardFocusNodeId;
       return;
@@ -5135,14 +5462,18 @@
 
   function render() {
     const theme = getEnvironmentTheme();
+    const vitality = getReefVitality();
     drawOceanBackground();
-    drawLightRays(theme);
-    drawLevelAtmosphere(theme);
-    drawSeaPlants(theme);
-    drawCoralFormations(theme);
+    drawLightRays(theme, vitality);
+    drawLevelAtmosphere(theme, vitality);
+    drawDeepOrganisms(theme, vitality);
+    drawSeaPlants(theme, vitality);
+    drawCoralFormations(theme, vitality);
+    drawReefFish(theme, vitality);
     drawParticles(theme);
     drawBubbles(theme);
     drawDiscoveryObject();
+    drawEnvironmentalClueObject();
     if (
       gameState.currentScreen === SCREEN_STATES.PLAYING ||
       gameState.currentScreen === SCREEN_STATES.PAUSED
@@ -5151,6 +5482,7 @@
       drawTidalBarriers();
       drawEnergyNodes();
     }
+    drawEnvironmentalEvent(theme);
     if (
       gameState.currentScreen === SCREEN_STATES.LEVEL_COMPLETE ||
       gameState.currentScreen === SCREEN_STATES.DAILY_COMPLETE ||
@@ -5185,36 +5517,153 @@
       return;
     }
 
+    const hovered = hoveredEnvironmentalId === "discovery";
     const motion = reducedMotionPreference?.matches
       ? 0
       : Math.sin(visualTime * 2.4) * 2.5;
     const { x, y } = DISCOVERY_HOTSPOT;
     context.save();
-    context.globalAlpha = 0.78;
+    context.globalAlpha = hovered ? 0.98 : 0.82;
     context.shadowColor = story.discovery.color;
-    context.shadowBlur = 16;
+    context.shadowBlur = hovered ? 22 : 16;
     context.strokeStyle = story.discovery.color;
-    context.lineWidth = 1.5;
+    context.lineWidth = hovered ? 2 : 1.5;
     context.beginPath();
-    context.arc(x, y, 15 + motion, 0, Math.PI * 2);
+    context.arc(x, y, 16 + motion + (hovered ? 2 : 0), 0, Math.PI * 2);
     context.stroke();
     context.fillStyle = "rgba(3, 25, 46, 0.88)";
     context.beginPath();
-    context.arc(x, y, 10, 0, Math.PI * 2);
+    context.arc(x, y, 11, 0, Math.PI * 2);
     context.fill();
-    context.fillStyle = "#edffff";
-    context.font = "700 13px Arial, Helvetica, sans-serif";
-    context.textAlign = "center";
-    context.textBaseline = "middle";
-    context.fillText(story.discovery.glyph, x, y);
+    drawUnderwaterRelicShape(story.discovery.id, x, y, story.discovery.color);
     context.shadowBlur = 0;
     context.fillStyle = "#d7fbff";
     context.font = "700 8px Arial, Helvetica, sans-serif";
+    context.textAlign = "center";
+    context.textBaseline = "middle";
     context.fillText(
-      gameState.activeMode === "COOP" ? "DISCOVER · E / R" : "DISCOVER · E",
+      hovered
+        ? story.discovery.title.toUpperCase()
+        : gameState.activeMode === "COOP"
+          ? "DISCOVER · E / R"
+          : "DISCOVER · E",
       x,
       y + 28,
     );
+    context.restore();
+  }
+
+  function drawUnderwaterRelicShape(id, x, y, color) {
+    context.save();
+    context.translate(x, y);
+    context.strokeStyle = "#f2ffff";
+    context.fillStyle = color;
+    context.lineWidth = 1.4;
+    if (id === "echo-shell" || id === "nursery-coral") {
+      context.beginPath();
+      context.arc(0, 1, 6, Math.PI * 0.9, Math.PI * 2.1);
+      context.lineTo(0, 6);
+      context.closePath();
+      context.fill();
+      context.stroke();
+    } else if (id === "current-prism" || id === "shelf-crystal") {
+      context.beginPath();
+      context.moveTo(0, -7);
+      context.lineTo(5.5, 0);
+      context.lineTo(0, 7);
+      context.lineTo(-5.5, 0);
+      context.closePath();
+      context.fill();
+      context.stroke();
+    } else if (id === "pressure-tablet" || id === "trench-marker") {
+      context.fillRect(-5, -6, 10, 12);
+      context.strokeRect(-5, -6, 10, 12);
+      context.beginPath();
+      context.moveTo(-3, -2);
+      context.lineTo(3, -2);
+      context.moveTo(-3, 2);
+      context.lineTo(3, 2);
+      context.stroke();
+    } else if (id === "tide-compass" || id === "tidal-fragment") {
+      context.beginPath();
+      context.arc(0, 0, 5.5, 0, Math.PI * 2);
+      context.stroke();
+      context.beginPath();
+      context.moveTo(0, -6);
+      context.lineTo(2, 0);
+      context.lineTo(0, 6);
+      context.lineTo(-2, 0);
+      context.closePath();
+      context.fill();
+    } else {
+      context.beginPath();
+      for (let i = 0; i < 8; i += 1) {
+        const angle = (i * Math.PI) / 4 - Math.PI / 2;
+        const radius = i % 2 === 0 ? 7 : 3;
+        const px = Math.cos(angle) * radius;
+        const py = Math.sin(angle) * radius;
+        if (i === 0) {
+          context.moveTo(px, py);
+        } else {
+          context.lineTo(px, py);
+        }
+      }
+      context.closePath();
+      context.fill();
+      context.stroke();
+    }
+    context.restore();
+  }
+
+  function drawEnvironmentalClueObject() {
+    const clue = CAMPAIGN_STORY[gameState.currentLevel - 1]?.environmentalObject;
+    if (
+      !["CAMPAIGN", "COOP"].includes(gameState.activeMode) ||
+      ![SCREEN_STATES.PLAYING, SCREEN_STATES.PAUSED].includes(
+        gameState.currentScreen,
+      ) ||
+      !clue
+    ) {
+      return;
+    }
+
+    const collected = isEnvironmentalClueCollected(clue.id);
+    const hovered = !collected && hoveredEnvironmentalId === "clue";
+    const shimmer = reducedMotionPreference?.matches
+      ? 0
+      : Math.sin(visualTime * 1.9 + 1.2) * 1.8;
+    context.save();
+    context.globalAlpha = collected ? 0.36 : hovered ? 0.96 : 0.74;
+    context.shadowColor = clue.color;
+    context.shadowBlur = collected ? 8 : hovered ? 20 : 14;
+    context.strokeStyle = clue.color;
+    context.lineWidth = hovered ? 2 : 1.3;
+    context.beginPath();
+    context.arc(
+      clue.x,
+      clue.y,
+      (collected ? 11 : 13 + shimmer) + (hovered ? 2 : 0),
+      0,
+      Math.PI * 2,
+    );
+    context.stroke();
+    context.fillStyle = "rgba(4, 24, 44, 0.86)";
+    context.beginPath();
+    context.arc(clue.x, clue.y, 9.5, 0, Math.PI * 2);
+    context.fill();
+    drawUnderwaterRelicShape(clue.id, clue.x, clue.y, clue.color);
+    if (!collected) {
+      context.shadowBlur = 0;
+      context.fillStyle = "#c9f8ff";
+      context.font = "700 7.5px Arial, Helvetica, sans-serif";
+      context.textAlign = "center";
+      context.textBaseline = "middle";
+      context.fillText(
+        hovered ? clue.title.toUpperCase() : "INSPECT REEF",
+        clue.x,
+        clue.y + 23,
+      );
+    }
     context.restore();
   }
 
@@ -5570,6 +6019,172 @@
     return ENVIRONMENT_THEMES[gameState.currentLevel] || ENVIRONMENT_THEMES[1];
   }
 
+  function getReefVitality() {
+    if (
+      [
+        SCREEN_STATES.LEVEL_COMPLETE,
+        SCREEN_STATES.DAILY_COMPLETE,
+        SCREEN_STATES.FINAL_VICTORY,
+      ].includes(gameState.currentScreen)
+    ) {
+      return 1;
+    }
+    if (
+      ![SCREEN_STATES.PLAYING, SCREEN_STATES.PAUSED].includes(
+        gameState.currentScreen,
+      )
+    ) {
+      return 0.25 + (gameState.completedLevels.length / LEVEL_CONFIGS.length) * 0.45;
+    }
+    const level = getCurrentLevelConfiguration();
+    const required = Math.max(
+      1,
+      level?.completionRequirements?.requiredConnections || 2,
+    );
+    const railRatio = Math.min(1, gameState.activeConnections / required);
+    const sterilizationRatio = Math.min(
+      1,
+      Math.max(0, gameState.sterilizationProgress) / 100,
+    );
+    return Math.min(1, railRatio * 0.45 + sterilizationRatio * 0.55);
+  }
+
+  function createReefFishPool() {
+    return Array.from({ length: FISH_POOL_SIZE }, (_, index) => {
+      const direction = index % 2 === 0 ? 1 : -1;
+      return {
+        x: Math.random() * WIDTH,
+        baseY: 165 + (index / FISH_POOL_SIZE) * 395,
+        y: 165 + (index / FISH_POOL_SIZE) * 395,
+        speed: 18 + (index % 4) * 7,
+        direction,
+        size: 5.5 + (index % 3) * 1.8,
+        phase: index * 1.15,
+        colorIndex: index,
+        dartBoost: 0,
+        schoolOffsetY: ((index % 5) - 2) * 18,
+        schoolOffsetX: (index % 4) * 28,
+      };
+    });
+  }
+
+  function createDeepOrganismPool() {
+    return Array.from({ length: ORGANISM_POOL_SIZE }, (_, index) => ({
+      x:
+        index % 2 === 0
+          ? 60 + Math.random() * 210
+          : WIDTH - 270 + Math.random() * 210,
+      y: 150 + Math.random() * 440,
+      radius: 4 + (index % 3) * 2.2,
+      speed: 6 + (index % 4) * 2.8,
+      phase: index * 0.9,
+      alpha: 0.24 + (index % 3) * 0.08,
+    }));
+  }
+
+  function triggerEnvironmentalEvent(type, options = {}) {
+    environmentalEvent = {
+      type,
+      x: options.x ?? WIDTH / 2,
+      y: options.y ?? HEIGHT / 2,
+      color: options.color ?? getEnvironmentTheme().current,
+      duration: Math.max(0.6, options.duration ?? 2.0),
+      elapsed: 0,
+      intensity: Math.min(1, Math.max(0.2, options.intensity ?? 0.75)),
+    };
+  }
+
+  function triggerSchoolOfFish(celebratory = false) {
+    if (reducedMotionPreference?.matches) {
+      return;
+    }
+    const direction = Math.random() >= 0.5 ? 1 : -1;
+    schoolEvent = {
+      active: true,
+      direction,
+      x: direction > 0 ? -130 : WIDTH + 130,
+      y: celebratory ? 260 : 195 + Math.random() * 280,
+      speed: celebratory ? 145 : 95,
+      celebratory,
+    };
+  }
+
+  function nudgeReefFish(originX, originY) {
+    if (reducedMotionPreference?.matches) {
+      return;
+    }
+    for (const fish of reefFish) {
+      const distance = Math.hypot(fish.x - originX, fish.y - originY);
+      if (distance < 320) {
+        fish.dartBoost = Math.max(fish.dartBoost, 1.35);
+      }
+    }
+  }
+
+  function updateEnvironmentalSystems(frameTime, movementDelta) {
+    if (environmentalEvent) {
+      environmentalEvent.elapsed += frameTime;
+      if (environmentalEvent.elapsed >= environmentalEvent.duration) {
+        environmentalEvent = null;
+      }
+    }
+
+    const theme = getEnvironmentTheme();
+    const fishCount = Math.min(theme.fishCount || 0, reefFish.length);
+    for (let index = 0; index < fishCount; index += 1) {
+      const fish = reefFish[index];
+      fish.dartBoost = Math.max(0, fish.dartBoost - frameTime * 1.4);
+      const speedScale =
+        (1 + fish.dartBoost * 1.2) * (0.75 + (theme.currentSpeed || 1) * 0.28);
+      fish.x += fish.direction * fish.speed * speedScale * movementDelta;
+      fish.y =
+        fish.baseY +
+        Math.sin(visualTime * 1.4 + fish.phase) * 12;
+      if (fish.direction > 0 && fish.x > WIDTH + 48) {
+        fish.x = -48;
+      } else if (fish.direction < 0 && fish.x < -48) {
+        fish.x = WIDTH + 48;
+      }
+    }
+
+    const organismCount = Math.min(
+      theme.organismCount || 0,
+      deepOrganisms.length,
+    );
+    for (let index = 0; index < organismCount; index += 1) {
+      const organism = deepOrganisms[index];
+      organism.y -= organism.speed * movementDelta;
+      organism.x +=
+        Math.sin(visualTime * 0.9 + organism.phase) * 9 * movementDelta;
+      if (organism.y < 95) {
+        organism.y = HEIGHT - 50;
+      }
+    }
+
+    if (
+      gameState.currentScreen === SCREEN_STATES.PLAYING &&
+      gameState.isRunning &&
+      !reducedMotionPreference?.matches
+    ) {
+      schoolEventCooldown -= frameTime;
+      if (schoolEventCooldown <= 0 && !schoolEvent) {
+        triggerSchoolOfFish(false);
+        schoolEventCooldown = 22 + Math.random() * 12;
+      }
+    }
+
+    if (schoolEvent?.active) {
+      schoolEvent.x +=
+        schoolEvent.direction * schoolEvent.speed * movementDelta;
+      if (
+        (schoolEvent.direction > 0 && schoolEvent.x > WIDTH + 190) ||
+        (schoolEvent.direction < 0 && schoolEvent.x < -190)
+      ) {
+        schoolEvent = null;
+      }
+    }
+  }
+
   function createParticles() {
     return Array.from({ length: PARTICLE_COUNT }, () => ({
       x: Math.random() * WIDTH,
@@ -5713,7 +6328,10 @@
       );
       deepGlow.addColorStop(0, theme.glow);
       deepGlow.addColorStop(0.55, theme.haze);
-      deepGlow.addColorStop(1, "rgba(1, 8, 24, 0.58)");
+      deepGlow.addColorStop(
+        1,
+        `rgba(1, 8, 24, ${theme.depthVignette ?? 0.58})`,
+      );
       context.fillStyle = deepGlow;
       context.fillRect(0, 0, WIDTH, HEIGHT);
       drawDistantReef(theme);
@@ -5751,8 +6369,11 @@
     context.restore();
   }
 
-  function drawLightRays(theme) {
+  function drawLightRays(theme, vitality = 0.5) {
     context.save();
+    const rayScale =
+      (theme.rayAlphaScale || 1) *
+      (0.88 + vitality * 0.25 + environmentPulse * 0.14);
     for (const ray of LIGHT_RAYS) {
       const sway = Math.sin(visualTime * 0.22 + ray.phase) * 24;
       const startX = ray.origin + sway;
@@ -5769,22 +6390,61 @@
       context.lineTo(endX - ray.spread, ray.length);
       context.closePath();
       context.fillStyle = rayGradient;
-      context.globalAlpha = ray.alpha * (theme.atmosphere === "final" ? 1.25 : 1);
+      context.globalAlpha = ray.alpha * rayScale;
       context.fill();
+    }
+    if ((theme.causticStrength || 0) > 0) {
+      context.strokeStyle = theme.ray;
+      context.lineWidth = 1.5;
+      context.globalAlpha = theme.causticStrength * (0.65 + vitality * 0.45);
+      for (let i = 0; i < 6; i += 1) {
+        const cx = 210 + i * 175 + Math.sin(visualTime * 0.6 + i) * 18;
+        const cy = 635 + Math.cos(visualTime * 0.7 + i * 1.3) * 8;
+        context.beginPath();
+        context.ellipse(cx, cy, 42, 7, 0, 0, Math.PI * 2);
+        context.stroke();
+      }
     }
     context.restore();
   }
 
-  function drawLevelAtmosphere(theme) {
-    if (theme.atmosphere === "current") {
+  function drawLevelAtmosphere(theme, vitality = 0.5) {
+    if (theme.atmosphere === "calm") {
+      context.save();
+      const warmGlow = context.createRadialGradient(
+        640,
+        240,
+        20,
+        640,
+        290,
+        460,
+      );
+      warmGlow.addColorStop(
+        0,
+        `rgba(84, 255, 224, ${0.05 + vitality * 0.05 + environmentPulse * 0.04})`,
+      );
+      warmGlow.addColorStop(1, "rgba(10, 40, 62, 0)");
+      context.fillStyle = warmGlow;
+      context.fillRect(0, 0, WIDTH, HEIGHT);
+      context.restore();
+      return;
+    }
+
+    if (theme.atmosphere === "current" || theme.atmosphere === "tidal") {
       context.save();
       context.lineCap = "round";
-      for (let lane = 0; lane < 4; lane += 1) {
+      const isTidal = theme.atmosphere === "tidal";
+      const laneCount = isTidal ? 5 : 4;
+      for (let lane = 0; lane < laneCount; lane += 1) {
         const topLane = lane < 2;
-        const y = topLane ? 112 + lane * 34 : 624 + (lane - 2) * 34;
-        const phase = visualTime * (gameState.currentLevel === 2 ? 0.36 : 0.52) + lane;
-        const driftA = Math.sin(phase) * 9;
-        const driftB = Math.sin(phase + 2.3) * 13;
+        const y = topLane
+          ? 110 + lane * 34
+          : isTidal && lane === 4
+            ? 360
+            : 618 + (lane - 2) * 32;
+        const phase = visualTime * (theme.currentSpeed * 0.36) + lane;
+        const driftA = Math.sin(phase) * (isTidal ? 16 : 10);
+        const driftB = Math.sin(phase + 2.3) * (isTidal ? 19 : 13);
         context.beginPath();
         context.moveTo(0, y);
         context.bezierCurveTo(
@@ -5793,15 +6453,32 @@
           900,
           y + driftB,
           WIDTH,
-          y + Math.sin(phase + 4.1) * 8,
+          y + Math.sin(phase + 4.1) * 9,
         );
         context.globalAlpha =
-          (lane % 2 === 0 ? 0.11 : 0.065) + environmentPulse * 0.06;
-        context.strokeStyle = theme.current;
-        context.lineWidth = lane % 2 === 0 ? 2 : 1;
+          (lane % 2 === 0 ? 0.12 : 0.07) +
+          vitality * 0.05 +
+          environmentPulse * 0.06;
+        context.strokeStyle =
+          lane === 1 && !isTidal ? theme.coralAccent : theme.current;
+        context.lineWidth = lane % 2 === 0 ? 2 : 1.1;
         context.setLineDash(lane % 2 === 0 ? CURRENT_DASH : SOLID_DASH);
-        context.lineDashOffset = -visualTime * 11;
+        context.lineDashOffset = -visualTime * (12 * theme.currentSpeed);
         context.stroke();
+      }
+      if (isTidal && currentBarriers.length > 0) {
+        for (let idx = 0; idx < currentBarriers.length; idx += 1) {
+          const barrier = currentBarriers[idx];
+          const pylonX = idx % 2 === 0 ? 255 : WIDTH - 255;
+          const pylonY = 230 + idx * 115;
+          context.setLineDash(SOLID_DASH);
+          context.globalAlpha = barrier.open ? 0.28 : 0.16;
+          context.strokeStyle = barrier.open ? "#68ffe2" : "#ff85a1";
+          context.lineWidth = 1.5;
+          context.beginPath();
+          context.arc(pylonX, pylonY, 16, 0, Math.PI * 2);
+          context.stroke();
+        }
       }
       context.setLineDash(SOLID_DASH);
       context.restore();
@@ -5810,9 +6487,15 @@
 
     if (theme.atmosphere === "pressure") {
       context.save();
-      context.globalAlpha = 0.07 + environmentPulse * 0.04;
-      context.strokeStyle = theme.ray;
-      context.lineWidth = 1;
+      const level = getCurrentLevelConfiguration();
+      const [safeMin, safeMax] = level?.completionRequirements?.pressureRange || [
+        0.45, 0.8,
+      ];
+      const pressureSafe =
+        gameState.pressure >= safeMin && gameState.pressure <= safeMax;
+      context.globalAlpha = 0.08 + vitality * 0.04 + environmentPulse * 0.04;
+      context.strokeStyle = pressureSafe ? theme.ray : "#ffb184";
+      context.lineWidth = 1.2;
       for (let ring = 0; ring < 4; ring += 1) {
         const radius = 62 + ring * 29 + Math.sin(visualTime * 0.24 + ring) * 3;
         context.beginPath();
@@ -5822,36 +6505,247 @@
         context.arc(1168, 362, radius, Math.PI * 0.54, Math.PI * 1.46);
         context.stroke();
       }
+      if (!pressureSafe && gameState.currentScreen === SCREEN_STATES.PLAYING) {
+        const edgeWarn = context.createRadialGradient(
+          640,
+          360,
+          280,
+          640,
+          360,
+          720,
+        );
+        edgeWarn.addColorStop(0, "rgba(255, 130, 96, 0)");
+        edgeWarn.addColorStop(1, "rgba(255, 118, 92, 0.12)");
+        context.globalAlpha = 0.7;
+        context.fillStyle = edgeWarn;
+        context.fillRect(0, 0, WIDTH, HEIGHT);
+      }
       context.restore();
       return;
     }
 
     if (theme.atmosphere === "final") {
       context.save();
-      context.globalAlpha = 0.9 + environmentPulse * 0.1;
-      const light = context.createRadialGradient(640, 345, 20, 640, 345, 530);
-      light.addColorStop(0, "rgba(151, 129, 255, 0.075)");
-      light.addColorStop(0.55, "rgba(105, 159, 255, 0.035)");
+      context.globalAlpha = 0.88 + environmentPulse * 0.12;
+      const light = context.createRadialGradient(640, 345, 20, 640, 345, 560);
+      light.addColorStop(
+        0,
+        `rgba(151, 129, 255, ${0.075 + vitality * 0.08})`,
+      );
+      light.addColorStop(
+        0.55,
+        `rgba(105, 159, 255, ${0.035 + vitality * 0.04})`,
+      );
       light.addColorStop(1, "rgba(4, 10, 32, 0)");
       context.fillStyle = light;
       context.fillRect(0, 0, WIDTH, HEIGHT);
+
+      context.strokeStyle = theme.coralAccent;
+      context.lineWidth = 1;
+      context.globalAlpha = 0.08 + vitality * 0.12;
+      for (let i = 0; i < 3; i += 1) {
+        const y = 210 + i * 140;
+        context.beginPath();
+        context.moveTo(20, y);
+        context.quadraticCurveTo(140, y - 24, 240, y + 12);
+        context.moveTo(WIDTH - 20, y);
+        context.quadraticCurveTo(WIDTH - 140, y - 24, WIDTH - 240, y + 12);
+        context.stroke();
+      }
       context.restore();
     }
   }
 
+  function drawReefFish(theme, vitality = 0.5) {
+    const colors = theme.fishColors || [theme.coral];
+    const fishCount = Math.min(theme.fishCount || 0, reefFish.length);
+    if (fishCount === 0 && !schoolEvent?.active) {
+      return;
+    }
+
+    context.save();
+    const alphaBase = 0.34 + vitality * 0.24;
+    for (let index = 0; index < fishCount; index += 1) {
+      const fish = reefFish[index];
+      const color = colors[fish.colorIndex % colors.length];
+      drawSingleFish(
+        fish.x,
+        fish.y,
+        fish.size,
+        fish.direction,
+        color,
+        alphaBase,
+        fish.phase,
+      );
+    }
+
+    if (schoolEvent?.active) {
+      const schoolAlpha = schoolEvent.celebratory ? 0.62 : 0.45;
+      for (let index = 0; index < 6; index += 1) {
+        const fish = reefFish[index % reefFish.length];
+        const fx =
+          schoolEvent.x -
+          schoolEvent.direction * fish.schoolOffsetX * (index + 1) * 0.45;
+        const fy =
+          schoolEvent.y +
+          fish.schoolOffsetY +
+          Math.sin(visualTime * 2.4 + index) * 7;
+        drawSingleFish(
+          fx,
+          fy,
+          5.2 + (index % 2) * 1.4,
+          schoolEvent.direction,
+          colors[index % colors.length],
+          schoolAlpha,
+          index * 0.8,
+        );
+      }
+    }
+    context.restore();
+  }
+
+  function drawSingleFish(x, y, size, direction, color, alpha, phase) {
+    const tailWag = reducedMotionPreference?.matches
+      ? 0
+      : Math.sin(visualTime * 7 + phase) * 2.1;
+    context.save();
+    context.translate(x, y);
+    context.scale(direction, 1);
+    context.globalAlpha = alpha;
+    context.fillStyle = color;
+    context.shadowColor = color;
+    context.shadowBlur = 6;
+    context.beginPath();
+    context.ellipse(0, 0, size, size * 0.48, 0, 0, Math.PI * 2);
+    context.fill();
+    context.beginPath();
+    context.moveTo(-size * 0.85, 0);
+    context.lineTo(-size * 1.55, -size * 0.48 + tailWag * 0.3);
+    context.lineTo(-size * 1.55, size * 0.48 + tailWag * 0.3);
+    context.closePath();
+    context.fill();
+    context.restore();
+  }
+
+  function drawDeepOrganisms(theme, vitality = 0.5) {
+    const count = Math.min(theme.organismCount || 0, deepOrganisms.length);
+    if (count === 0) {
+      return;
+    }
+
+    context.save();
+    for (let index = 0; index < count; index += 1) {
+      const organism = deepOrganisms[index];
+      const pulse = 0.72 + Math.sin(visualTime * 1.7 + organism.phase) * 0.28;
+      context.globalAlpha = organism.alpha * pulse * (0.85 + vitality * 0.45);
+      context.fillStyle = index % 2 === 0 ? theme.coral : theme.coralAccent;
+      context.shadowColor = context.fillStyle;
+      context.shadowBlur = 10;
+      context.beginPath();
+      context.arc(
+        organism.x,
+        organism.y,
+        organism.radius,
+        Math.PI,
+        Math.PI * 2,
+      );
+      context.fill();
+      context.strokeStyle = context.fillStyle;
+      context.lineWidth = 0.9;
+      context.beginPath();
+      context.moveTo(organism.x - organism.radius * 0.4, organism.y);
+      context.lineTo(
+        organism.x - organism.radius * 0.5,
+        organism.y + organism.radius * 1.6,
+      );
+      context.moveTo(organism.x + organism.radius * 0.4, organism.y);
+      context.lineTo(
+        organism.x + organism.radius * 0.5,
+        organism.y + organism.radius * 1.6,
+      );
+      context.stroke();
+    }
+    context.restore();
+  }
+
+  function drawEnvironmentalEvent(theme) {
+    if (!environmentalEvent) {
+      return;
+    }
+    const progress = environmentalEvent.elapsed / environmentalEvent.duration;
+    const fade = Math.sin(Math.min(1, progress) * Math.PI);
+    if (fade <= 0) {
+      return;
+    }
+
+    context.save();
+    if (environmentalEvent.type === "gentle-current-surge") {
+      context.globalAlpha = 0.16 * fade * environmentalEvent.intensity;
+      context.strokeStyle = environmentalEvent.color;
+      context.lineWidth = 2.5;
+      const waveX = progress * WIDTH;
+      context.beginPath();
+      context.moveTo(waveX, 95);
+      context.quadraticCurveTo(waveX + 44, HEIGHT / 2, waveX, HEIGHT - 70);
+      context.stroke();
+    } else {
+      const maxRadius =
+        environmentalEvent.type === "final-victory-bloom"
+          ? 540
+          : environmentalEvent.type === "objective-energy-pulse"
+            ? 280
+            : 185;
+      const radius = reducedMotionPreference?.matches
+        ? maxRadius * 0.45
+        : 24 + progress * maxRadius;
+      context.globalAlpha = 0.24 * fade * environmentalEvent.intensity;
+      context.strokeStyle = environmentalEvent.color;
+      context.shadowColor = environmentalEvent.color;
+      context.shadowBlur = 18;
+      context.lineWidth =
+        environmentalEvent.type === "final-victory-bloom" ? 3 : 2;
+      context.beginPath();
+      context.arc(
+        environmentalEvent.x,
+        environmentalEvent.y,
+        radius,
+        0,
+        Math.PI * 2,
+      );
+      context.stroke();
+      if (environmentalEvent.type === "final-victory-bloom") {
+        context.globalAlpha = 0.14 * fade;
+        context.strokeStyle = theme.coral;
+        context.beginPath();
+        context.arc(
+          environmentalEvent.x,
+          environmentalEvent.y,
+          radius * 0.68,
+          0,
+          Math.PI * 2,
+        );
+        context.stroke();
+      }
+    }
+    context.restore();
+  }
+
   function drawCompletionLighting(theme) {
     const victory = gameState.currentScreen === SCREEN_STATES.FINAL_VICTORY;
+    const wave = reducedMotionPreference?.matches
+      ? 0
+      : Math.sin(visualTime * 1.8) * 18;
     const glow = context.createRadialGradient(
       WIDTH / 2,
       HEIGHT / 2,
       24,
       WIDTH / 2,
       HEIGHT / 2,
-      victory ? 560 : 390,
+      (victory ? 580 : 400) + wave,
     );
     glow.addColorStop(
       0,
-      victory ? "rgba(174, 142, 255, 0.15)" : "rgba(125, 255, 226, 0.1)",
+      victory ? "rgba(186, 152, 255, 0.18)" : "rgba(125, 255, 226, 0.12)",
     );
     glow.addColorStop(0.6, theme.haze);
     glow.addColorStop(1, "rgba(2, 10, 26, 0)");
@@ -6009,20 +6903,32 @@
     context.restore();
   }
 
-  function drawSeaPlants(theme) {
-    drawKelp(47, 624, 126, 4, 0.15, theme.coral);
-    drawKelp(1230, 613, 144, 5, 0.18, theme.current);
-    drawKelp(270, 640, 77, 3, 0.12, theme.coralAccent);
-    drawKelp(1000, 635, 88, 3, 0.13, theme.current);
+  function drawSeaPlants(theme, vitality = 0.5) {
+    const swayScale = (theme.swayMultiplier || 1) * (1 + environmentPulse * 0.25);
+    const glowScale = 0.8 + vitality * 0.5 + environmentPulse * 0.35;
+    drawKelp(47, 624, 126, 4, 0.15, theme.coral, swayScale, glowScale);
+    drawKelp(1230, 613, 144, 5, 0.18, theme.current, swayScale, glowScale);
+    drawKelp(270, 640, 77, 3, 0.12, theme.coralAccent, swayScale, glowScale);
+    drawKelp(1000, 635, 88, 3, 0.13, theme.current, swayScale, glowScale);
   }
 
-  function drawKelp(x, baseY, height, fronds, phase, color) {
+  function drawKelp(
+    x,
+    baseY,
+    height,
+    fronds,
+    phase,
+    color,
+    swayScale = 1,
+    glowScale = 1,
+  ) {
     context.save();
     context.lineCap = "round";
     context.lineJoin = "round";
     for (let i = 0; i < fronds; i += 1) {
       const offset = (i - (fronds - 1) / 2) * 11;
-      const sway = Math.sin(visualTime * 0.8 + phase + i * 0.65);
+      const sway =
+        Math.sin(visualTime * 0.8 * swayScale + phase + i * 0.65) * swayScale;
       const tipX = x + offset + sway * 13;
       const tipY = baseY - height * (0.72 + (i % 3) * 0.1);
 
@@ -6037,14 +6943,14 @@
         tipY,
       );
       context.strokeStyle = color;
-      context.globalAlpha = 0.58;
+      context.globalAlpha = Math.min(0.86, 0.54 + glowScale * 0.12);
       context.lineWidth = 5 - (i % 2);
       context.shadowColor = color;
-      context.shadowBlur = 12;
+      context.shadowBlur = 10 * glowScale;
       context.stroke();
 
       context.shadowBlur = 0;
-      context.globalAlpha = 0.38;
+      context.globalAlpha = Math.min(0.8, 0.34 + glowScale * 0.18);
       context.fillStyle = "#b5fff1";
       context.beginPath();
       context.arc(tipX, tipY, 2.1, 0, Math.PI * 2);
@@ -6053,19 +6959,21 @@
     context.restore();
   }
 
-  function drawCoralFormations(theme) {
-    drawBranchingCoral(92, 584, 1.02, theme.coral, 0.8);
-    drawBranchingCoral(197, 595, 0.68, theme.coralAccent, 2.1);
-    drawFanCoral(314, 626, 0.76, theme.current, 1.4);
-    drawBranchingCoral(1184, 576, 1.08, theme.current, 2.8);
-    drawBranchingCoral(1082, 597, 0.7, theme.coralAccent, 0.3);
-    drawFanCoral(963, 632, 0.82, theme.coral, 2.4);
-    drawMushroomCoral(48, 617, 0.88, theme.coral, 1.1);
-    drawMushroomCoral(1245, 608, 0.9, theme.coralAccent, 2.7);
+  function drawCoralFormations(theme, vitality = 0.5) {
+    const glowBoost = 0.82 + vitality * 0.45 + environmentPulse * 0.4;
+    drawBranchingCoral(92, 584, 1.02, theme.coral, 0.8, glowBoost);
+    drawBranchingCoral(197, 595, 0.68, theme.coralAccent, 2.1, glowBoost);
+    drawFanCoral(314, 626, 0.76, theme.current, 1.4, glowBoost);
+    drawBranchingCoral(1184, 576, 1.08, theme.current, 2.8, glowBoost);
+    drawBranchingCoral(1082, 597, 0.7, theme.coralAccent, 0.3, glowBoost);
+    drawFanCoral(963, 632, 0.82, theme.coral, 2.4, glowBoost);
+    drawMushroomCoral(48, 617, 0.88, theme.coral, 1.1, glowBoost);
+    drawMushroomCoral(1245, 608, 0.9, theme.coralAccent, 2.7, glowBoost);
   }
 
-  function drawBranchingCoral(x, baseY, scale, color, phase) {
-    const pulse = 0.78 + (Math.sin(visualTime * 1.35 + phase) + 1) * 0.12;
+  function drawBranchingCoral(x, baseY, scale, color, phase, glowBoost = 1) {
+    const pulse =
+      (0.78 + (Math.sin(visualTime * 1.35 + phase) + 1) * 0.12) * glowBoost;
 
     context.save();
     context.translate(x, baseY);
@@ -6075,7 +6983,7 @@
     context.shadowColor = color;
     context.shadowBlur = 19 * pulse;
     context.strokeStyle = color;
-    context.globalAlpha = 0.78;
+    context.globalAlpha = Math.min(0.95, 0.68 + glowBoost * 0.12);
 
     for (const [x1, y1, controlX, controlY, x2, y2] of CORAL_BRANCHES) {
       context.beginPath();
@@ -6092,8 +7000,9 @@
     context.restore();
   }
 
-  function drawFanCoral(x, baseY, scale, color, phase) {
-    const pulse = 0.72 + (Math.sin(visualTime * 1.1 + phase) + 1) * 0.14;
+  function drawFanCoral(x, baseY, scale, color, phase, glowBoost = 1) {
+    const pulse =
+      (0.72 + (Math.sin(visualTime * 1.1 + phase) + 1) * 0.14) * glowBoost;
     context.save();
     context.translate(x, baseY);
     context.scale(scale, scale);
@@ -6101,7 +7010,7 @@
     context.strokeStyle = color;
     context.shadowColor = color;
     context.shadowBlur = 15 * pulse;
-    context.globalAlpha = 0.72;
+    context.globalAlpha = Math.min(0.92, 0.62 + glowBoost * 0.12);
     context.lineWidth = 4;
 
     for (let i = 0; i < 9; i += 1) {
@@ -6120,15 +7029,16 @@
     context.restore();
   }
 
-  function drawMushroomCoral(x, baseY, scale, color, phase) {
-    const pulse = 0.8 + (Math.sin(visualTime * 1.55 + phase) + 1) * 0.12;
+  function drawMushroomCoral(x, baseY, scale, color, phase, glowBoost = 1) {
+    const pulse =
+      (0.8 + (Math.sin(visualTime * 1.55 + phase) + 1) * 0.12) * glowBoost;
     context.save();
     context.translate(x, baseY);
     context.scale(scale, scale);
     context.shadowColor = color;
     context.shadowBlur = 16 * pulse;
     context.fillStyle = color;
-    context.globalAlpha = 0.76;
+    context.globalAlpha = Math.min(0.92, 0.66 + glowBoost * 0.12);
 
     for (let i = 0; i < 3; i += 1) {
       const offset = (i - 1) * 23;
@@ -6138,12 +7048,12 @@
       context.ellipse(offset, -height, 13, 7, 0, Math.PI, Math.PI * 2);
       context.fill();
       context.fillStyle = "#d4ffff";
-      context.globalAlpha = 0.44;
+      context.globalAlpha = Math.min(0.85, 0.36 + glowBoost * 0.16);
       context.beginPath();
       context.arc(offset, -height - 1, 2.2, 0, Math.PI * 2);
       context.fill();
       context.fillStyle = color;
-      context.globalAlpha = 0.76;
+      context.globalAlpha = Math.min(0.92, 0.66 + glowBoost * 0.12);
     }
     context.restore();
   }
@@ -6326,6 +7236,8 @@
     getCampaignJournal,
     getCampaignSummary,
     discoverCurrentObject: collectCurrentDiscovery,
+    discoverCurrentClue: collectEnvironmentalClue,
+    triggerEnvironmentalEvent,
     startDailyChallenge,
     loadLevel,
     update,
