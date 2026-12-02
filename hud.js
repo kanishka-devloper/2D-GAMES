@@ -3,6 +3,15 @@
 
   const game = window.reefGame;
   const elements = {
+    gameplayHud: document.getElementById("gameplayHud"),
+    mainMenuScreen: document.getElementById("mainMenuScreen"),
+    levelSelectScreen: document.getElementById("levelSelectScreen"),
+    levelCards: document.getElementById("levelCards"),
+    howToScreen: document.getElementById("howToScreen"),
+    settingsScreen: document.getElementById("settingsScreen"),
+    resetDialog: document.getElementById("resetProgressDialog"),
+    masterVolume: document.getElementById("masterVolume"),
+    masterVolumeValue: document.getElementById("masterVolumeValue"),
     levelNumber: document.getElementById("levelNumber"),
     levelName: document.getElementById("levelName"),
     levelDifficulty: document.getElementById("levelDifficulty"),
@@ -48,6 +57,8 @@
   let lastProgress = Math.floor(game.state.sterilizationProgress);
   let lastLevelId = game.state.currentLevel;
   let unlockedSignature = "";
+  let cardSignature = "";
+  let previousMenuScreen = game.screens.MAIN_MENU;
 
   function setText(element, value) {
     const text = String(value);
@@ -79,6 +90,84 @@
     if (elements.levelSelect.value !== selectedLevel) {
       elements.levelSelect.value = selectedLevel;
     }
+  }
+
+  function renderLevelCard(level) {
+    const completed = game.state.completedLevels.includes(level.id);
+    const locked = !game.state.unlockedLevels.includes(level.id);
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = "level-card";
+    card.dataset.level = String(level.id);
+    card.dataset.levelId = String(level.id);
+    card.setAttribute("aria-disabled", String(locked));
+    card.setAttribute(
+      "aria-label",
+      `Level ${level.id}, ${level.name}, ${locked ? "locked" : completed ? "completed" : "available"}`,
+    );
+
+    const top = document.createElement("span");
+    top.className = "level-card-top";
+
+    const number = document.createElement("span");
+    number.className = "level-card-number";
+    number.textContent = `SECTOR ${String(level.id).padStart(2, "0")}`;
+
+    const status = document.createElement("span");
+    status.className = "level-card-status";
+    const statusIcon = document.createElement("span");
+    statusIcon.className = `level-status-icon ${
+      locked ? "is-locked" : completed ? "is-completed" : "is-available"
+    }`;
+    statusIcon.setAttribute("aria-hidden", "true");
+    const statusText = document.createElement("span");
+    statusText.textContent = locked ? "LOCKED" : completed ? "COMPLETED" : "AVAILABLE";
+    status.append(statusIcon, statusText);
+    top.append(number, status);
+
+    const title = document.createElement("span");
+    title.className = "level-card-title";
+    title.textContent = level.name.toUpperCase();
+
+    const difficulty = document.createElement("span");
+    difficulty.className = "level-card-difficulty";
+    difficulty.textContent = level.difficulty;
+
+    const description = document.createElement("span");
+    description.className = "level-card-description";
+    description.textContent = level.description;
+
+    const bottom = document.createElement("span");
+    bottom.className = "level-card-bottom";
+    const action = document.createElement("span");
+    action.className = "level-card-action";
+    action.textContent = locked
+      ? "DIVE SITE LOCKED"
+      : completed
+        ? "REPLAY SECTOR"
+        : "BEGIN DIVE";
+    const arrow = document.createElement("span");
+    arrow.setAttribute("aria-hidden", "true");
+    arrow.textContent = locked ? "• • •" : "→";
+    bottom.append(action, arrow);
+
+    card.append(top, title, difficulty, description, bottom);
+    return card;
+  }
+
+  function updateLevelCards() {
+    const signature = [
+      game.state.unlockedLevels.join(","),
+      game.state.completedLevels.join(","),
+    ].join("|");
+    if (signature === cardSignature) {
+      return;
+    }
+
+    cardSignature = signature;
+    elements.levelCards.replaceChildren(
+      ...game.levels.map((level) => renderLevelCard(level)),
+    );
   }
 
   function updateLevelInfo(level) {
@@ -214,6 +303,7 @@
       [game.screens.MAIN_MENU]: "READY",
       [game.screens.LEVEL_SELECT]: "READY",
       [game.screens.HOW_TO_PLAY]: "READY",
+      [game.screens.SETTINGS]: "SETTINGS",
       [game.screens.PLAYING]: "ACTIVE",
       [game.screens.PAUSED]: "PAUSED",
       [game.screens.LEVEL_COMPLETE]: "COMPLETE",
@@ -292,6 +382,39 @@
     );
     setText(elements.soundButton, state.soundEnabled ? "SOUND ON" : "SOUND OFF");
     elements.pauseOverlay.hidden = state.currentScreen !== game.screens.PAUSED;
+
+    for (const button of document.querySelectorAll("[data-sound-toggle]")) {
+      const label = state.soundEnabled ? "SOUND ON" : "SOUND OFF";
+      button.setAttribute("aria-pressed", String(state.soundEnabled));
+      setText(button, label);
+    }
+    for (const button of document.querySelectorAll("[data-music-toggle]")) {
+      const label = state.musicEnabled ? "MUSIC ON" : "MUSIC OFF";
+      button.setAttribute("aria-pressed", String(state.musicEnabled));
+      setText(button, label);
+    }
+    const volumePercent = Math.round(state.masterVolume * 100);
+    if (elements.masterVolume.value !== String(volumePercent)) {
+      elements.masterVolume.value = String(volumePercent);
+    }
+    setText(elements.masterVolumeValue, `${volumePercent}%`);
+  }
+
+  function updateScreens() {
+    const screen = game.state.currentScreen;
+    const gameScreens = [
+      game.screens.PLAYING,
+      game.screens.PAUSED,
+      game.screens.LEVEL_COMPLETE,
+      game.screens.GAME_OVER,
+      game.screens.FINAL_VICTORY,
+    ];
+
+    elements.gameplayHud.hidden = !gameScreens.includes(screen);
+    elements.mainMenuScreen.hidden = screen !== game.screens.MAIN_MENU;
+    elements.levelSelectScreen.hidden = screen !== game.screens.LEVEL_SELECT;
+    elements.howToScreen.hidden = screen !== game.screens.HOW_TO_PLAY;
+    elements.settingsScreen.hidden = screen !== game.screens.SETTINGS;
   }
 
   function updateScreenNotifications() {
@@ -340,28 +463,128 @@
     return true;
   }
 
-  function activateMainButton() {
-    const state = game.state;
-    if (state.currentScreen === game.screens.PLAYING) {
-      game.pauseGame();
-    } else if (state.currentScreen === game.screens.PAUSED) {
-      game.resumeGame();
-    } else if (state.currentScreen === game.screens.LEVEL_COMPLETE) {
-      game.startLevel(state.currentLevel + 1);
-    } else {
-      game.startLevel(state.currentLevel);
+  function startFirstAvailableLevel() {
+    const level =
+      game.levels.find(
+        (candidate) =>
+          game.state.unlockedLevels.includes(candidate.id) &&
+          !game.state.completedLevels.includes(candidate.id),
+      ) ||
+      game.levels.find((candidate) =>
+        game.state.unlockedLevels.includes(candidate.id),
+      );
+    if (level) {
+      game.startLevel(level.id);
     }
   }
 
-  elements.pauseButton.addEventListener("click", activateMainButton);
-  elements.soundButton.addEventListener("click", () => {
-    game.setSoundEnabled(!game.state.soundEnabled);
+  function navigateTo(screen) {
+    if (screen === game.screens.SETTINGS) {
+      previousMenuScreen = game.state.currentScreen;
+    }
+    game.showScreen(screen);
+  }
+
+  function navigateBack() {
+    const target =
+      game.state.currentScreen === game.screens.SETTINGS
+        ? previousMenuScreen
+        : game.screens.MAIN_MENU;
+    game.showScreen(target);
+  }
+
+  function handleAction(action, button) {
+    switch (action) {
+      case "play-game":
+        startFirstAvailableLevel();
+        break;
+      case "open-level-select":
+        navigateTo(game.screens.LEVEL_SELECT);
+        break;
+      case "open-how-to":
+        navigateTo(game.screens.HOW_TO_PLAY);
+        break;
+      case "open-settings":
+        navigateTo(game.screens.SETTINGS);
+        break;
+      case "back":
+        navigateBack();
+        break;
+      case "game-toggle":
+        if (game.state.currentScreen === game.screens.PLAYING) {
+          game.pauseGame();
+        } else if (game.state.currentScreen === game.screens.PAUSED) {
+          game.resumeGame();
+        } else if (game.state.currentScreen === game.screens.LEVEL_COMPLETE) {
+          game.startLevel(game.state.currentLevel + 1);
+        } else {
+          game.startLevel(game.state.currentLevel);
+        }
+        break;
+      case "toggle-sound":
+        game.setSoundEnabled(!game.state.soundEnabled);
+        break;
+      case "toggle-music":
+        game.setMusicEnabled(!game.state.musicEnabled);
+        break;
+      case "confirm-reset":
+        if (!elements.resetDialog.open) {
+          elements.resetDialog.showModal();
+        }
+        break;
+      case "cancel-reset":
+        elements.resetDialog.close();
+        break;
+      case "reset-progress":
+        game.resetProgress();
+        cardSignature = "";
+        previousMenuScreen = game.screens.MAIN_MENU;
+        elements.resetDialog.close();
+        break;
+      case "select-level": {
+        const levelId = Number(button.dataset.levelId);
+        if (button.getAttribute("aria-disabled") === "true") {
+          const level = game.levels.find((candidate) => candidate.id === levelId);
+          notify(
+            "invalid-movement",
+            `Complete the previous sector before entering ${level.name}.`,
+          );
+        } else {
+          game.startLevel(levelId);
+        }
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
+  document.querySelector(".game-hud").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-action]");
+    if (button) {
+      handleAction(button.dataset.action, button);
+    }
   });
+
+  elements.levelCards.addEventListener("click", (event) => {
+    const card = event.target.closest(".level-card");
+    if (card) {
+      handleAction("select-level", card);
+    }
+  });
+
   elements.levelSelect.addEventListener("change", () => {
     const levelId = Number(elements.levelSelect.value);
     if (!game.startLevel(levelId)) {
       elements.levelSelect.value = String(game.state.currentLevel);
     }
+  });
+
+  elements.masterVolume.addEventListener("input", () => {
+    game.setMasterVolume(Number(elements.masterVolume.value) / 100, false);
+  });
+  elements.masterVolume.addEventListener("change", () => {
+    game.setMasterVolume(Number(elements.masterVolume.value) / 100);
   });
 
   function update() {
@@ -385,6 +608,8 @@
     updateNodeInfo(level);
     updateControls();
     updateScreenNotifications();
+    updateLevelCards();
+    updateScreens();
   }
 
   window.reefHud = { update, notify };

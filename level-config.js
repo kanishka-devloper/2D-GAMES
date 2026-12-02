@@ -5,7 +5,8 @@
     {
       id: 1,
       name: "Reef Awakening",
-      difficulty: "Easy",
+      difficulty: "Beginner",
+      description: "Learn basic energy node connections.",
       nodeConfiguration: {
         nodes: [
           { id: "intake", type: "source", charge: "neutral", x: 0.18, y: 0.5 },
@@ -36,6 +37,7 @@
       id: 2,
       name: "Charged Currents",
       difficulty: "Easy",
+      description: "Manage different energy charges.",
       nodeConfiguration: {
         nodes: [
           { id: "intake", type: "source", charge: "cyan", x: 0.16, y: 0.5 },
@@ -67,6 +69,7 @@
       id: 3,
       name: "Pressure Depths",
       difficulty: "Medium",
+      description: "Maintain stable pressure and complete sterilization.",
       nodeConfiguration: {
         nodes: [
           { id: "intake", type: "source", charge: "cyan", x: 0.16, y: 0.5 },
@@ -97,6 +100,7 @@
       id: 4,
       name: "Tidal Barriers",
       difficulty: "Hard",
+      description: "Navigate moving underwater barriers.",
       nodeConfiguration: {
         nodes: [
           { id: "intake", type: "source", charge: "cyan", x: 0.15, y: 0.5 },
@@ -136,6 +140,7 @@
       id: 5,
       name: "The Final Autoclave",
       difficulty: "Expert",
+      description: "Complete the ultimate network challenge.",
       nodeConfiguration: {
         nodes: [
           { id: "intake", type: "source", charge: "cyan", x: 0.12, y: 0.5 },

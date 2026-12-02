@@ -26,136 +26,314 @@
         </canvas>
 
         <section class="game-hud" aria-label="Game interface">
-          <header class="hud-header hud-panel">
-            <div class="game-brand">
-              <span class="brand-mark" aria-hidden="true">BR</span>
-              <div>
-                <h1>BIOLUMINESCENT REEF</h1>
-                <p>AUTOCLAVE NETWORK CONTROL</p>
-              </div>
-            </div>
-
-            <div class="level-heading">
-              <div class="level-index">
-                LEVEL <strong id="levelNumber">01</strong>
-              </div>
-              <div class="level-heading-copy">
-                <span id="levelName">Reef Awakening</span>
-                <span id="levelDifficulty" class="difficulty-badge">EASY</span>
-              </div>
-              <label class="sr-only" for="levelSelect">Choose an unlocked level</label>
-              <select id="levelSelect" aria-label="Choose an unlocked level"></select>
-            </div>
-
-            <div class="header-actions">
-              <button id="pauseButton" class="hud-button primary-button" type="button">
-                START DIVE
-              </button>
-              <button
-                id="soundButton"
-                class="hud-button sound-button"
-                type="button"
-                aria-pressed="true"
-              >
-                SOUND ON
-              </button>
-            </div>
-          </header>
-
-          <aside class="hud-column hud-left" aria-label="Reef system status">
-            <section id="pressurePanel" class="hud-panel data-panel pressure-panel">
-              <div class="panel-heading">
-                <h2>CHAMBER PRESSURE</h2>
-                <span id="pressureStatus" class="status-chip">NORMAL</span>
-              </div>
-              <div class="pressure-reading">
-                <strong id="pressureValue">1.00</strong>
-                <span>BAR</span>
-              </div>
-              <div
-                class="pressure-gauge"
-                role="meter"
-                aria-label="Chamber pressure"
-                aria-valuemin="0"
-                aria-valuemax="1"
-                aria-valuenow="1"
-              >
-                <span id="pressureSafeBand" class="pressure-safe-band"></span>
-                <span id="pressureFill" class="pressure-fill"></span>
-                <span class="gauge-marker marker-low"></span>
-                <span class="gauge-marker marker-high"></span>
-              </div>
-              <p id="pressureRange" class="panel-footnote">SAFE RANGE 0.40 – 1.00 BAR</p>
-            </section>
-
-            <section class="hud-panel data-panel sterilization-panel">
-              <div class="panel-heading">
-                <h2>STERILIZATION</h2>
-                <strong id="sterilizationPercent" class="progress-number">0%</strong>
-              </div>
-              <div
-                class="progress-track"
-                role="progressbar"
-                aria-label="Sterilization progress"
-                aria-valuemin="0"
-                aria-valuemax="100"
-                aria-valuenow="0"
-              >
-                <span id="sterilizationFill" class="progress-fill"></span>
-              </div>
-              <p id="sterilizationStatus" class="panel-footnote">AWAITING INPUT</p>
-            </section>
-          </aside>
-
-          <aside class="hud-column hud-right" aria-label="Dive telemetry">
-            <section id="timerPanel" class="hud-panel data-panel timer-panel">
-              <div class="panel-heading">
-                <h2>TIME REMAINING</h2>
-                <span class="telemetry-dot" aria-hidden="true"></span>
-              </div>
-              <strong id="timerValue" class="timer-value">--:--</strong>
-              <p id="timerStatus" class="panel-footnote">DIVE NOT STARTED</p>
-            </section>
-
-            <section class="hud-panel data-panel score-panel">
-              <div class="panel-heading">
-                <h2>MISSION SCORE</h2>
-                <span id="levelStatus" class="status-chip">READY</span>
-              </div>
-              <div class="score-readings">
+          <div id="gameplayHud" class="gameplay-hud" hidden>
+            <header class="hud-header hud-panel">
+              <div class="game-brand">
+                <span class="brand-mark" aria-hidden="true">BR</span>
                 <div>
-                  <span>CURRENT</span>
-                  <strong id="scoreValue">0</strong>
-                </div>
-                <div>
-                  <span>BEST</span>
-                  <strong id="bestScoreValue">0</strong>
+                  <h1>BIOLUMINESCENT REEF</h1>
+                  <p>AUTOCLAVE NETWORK CONTROL</p>
                 </div>
               </div>
-            </section>
 
-            <section class="hud-panel data-panel node-panel">
-              <div class="panel-heading">
-                <h2>NODE TELEMETRY</h2>
-                <span class="node-indicator" aria-hidden="true"></span>
+              <div class="level-heading">
+                <div class="level-index">
+                  LEVEL <strong id="levelNumber">01</strong>
+                </div>
+                <div class="level-heading-copy">
+                  <span id="levelName">Reef Awakening</span>
+                  <span id="levelDifficulty" class="difficulty-badge">BEGINNER</span>
+                </div>
+                <label class="sr-only" for="levelSelect">Choose an unlocked level</label>
+                <select id="levelSelect" aria-label="Choose an unlocked level"></select>
               </div>
-              <dl class="node-details">
-                <div><dt>NODE ID</dt><dd id="nodeId">NONE</dd></div>
-                <div><dt>CHARGE</dt><dd id="nodeCharge">—</dd></div>
-                <div><dt>CONNECTION</dt><dd id="nodeConnection">NO NODE SELECTED</dd></div>
-                <div><dt>ENERGY FLOW</dt><dd id="nodeFlow">STANDBY</dd></div>
-              </dl>
-            </section>
-          </aside>
 
-          <div id="pauseOverlay" class="pause-overlay" hidden>
-            <div class="pause-card hud-panel">
-              <span class="pause-orbit" aria-hidden="true"></span>
-              <p>NETWORK ON HOLD</p>
-              <strong>DIVE PAUSED</strong>
-              <span>Resume when you are ready.</span>
+              <div class="header-actions">
+                <button
+                  id="pauseButton"
+                  class="hud-button primary-button"
+                  type="button"
+                  data-action="game-toggle"
+                >
+                  START DIVE
+                </button>
+                <button
+                  id="soundButton"
+                  class="hud-button sound-button"
+                  type="button"
+                  data-action="toggle-sound"
+                  data-sound-toggle
+                  aria-pressed="true"
+                >
+                  SOUND ON
+                </button>
+              </div>
+            </header>
+
+            <aside class="hud-column hud-left" aria-label="Reef system status">
+              <section id="pressurePanel" class="hud-panel data-panel pressure-panel">
+                <div class="panel-heading">
+                  <h2>CHAMBER PRESSURE</h2>
+                  <span id="pressureStatus" class="status-chip">NORMAL</span>
+                </div>
+                <div class="pressure-reading">
+                  <strong id="pressureValue">1.00</strong>
+                  <span>BAR</span>
+                </div>
+                <div
+                  class="pressure-gauge"
+                  role="meter"
+                  aria-label="Chamber pressure"
+                  aria-valuemin="0"
+                  aria-valuemax="1"
+                  aria-valuenow="1"
+                >
+                  <span id="pressureSafeBand" class="pressure-safe-band"></span>
+                  <span id="pressureFill" class="pressure-fill"></span>
+                  <span class="gauge-marker marker-low"></span>
+                  <span class="gauge-marker marker-high"></span>
+                </div>
+                <p id="pressureRange" class="panel-footnote">SAFE RANGE 0.40 – 1.00 BAR</p>
+              </section>
+
+              <section class="hud-panel data-panel sterilization-panel">
+                <div class="panel-heading">
+                  <h2>STERILIZATION</h2>
+                  <strong id="sterilizationPercent" class="progress-number">0%</strong>
+                </div>
+                <div
+                  class="progress-track"
+                  role="progressbar"
+                  aria-label="Sterilization progress"
+                  aria-valuemin="0"
+                  aria-valuemax="100"
+                  aria-valuenow="0"
+                >
+                  <span id="sterilizationFill" class="progress-fill"></span>
+                </div>
+                <p id="sterilizationStatus" class="panel-footnote">AWAITING INPUT</p>
+              </section>
+            </aside>
+
+            <aside class="hud-column hud-right" aria-label="Dive telemetry">
+              <section id="timerPanel" class="hud-panel data-panel timer-panel">
+                <div class="panel-heading">
+                  <h2>TIME REMAINING</h2>
+                  <span class="telemetry-dot" aria-hidden="true"></span>
+                </div>
+                <strong id="timerValue" class="timer-value">--:--</strong>
+                <p id="timerStatus" class="panel-footnote">DIVE NOT STARTED</p>
+              </section>
+
+              <section class="hud-panel data-panel score-panel">
+                <div class="panel-heading">
+                  <h2>MISSION SCORE</h2>
+                  <span id="levelStatus" class="status-chip">READY</span>
+                </div>
+                <div class="score-readings">
+                  <div>
+                    <span>CURRENT</span>
+                    <strong id="scoreValue">0</strong>
+                  </div>
+                  <div>
+                    <span>BEST</span>
+                    <strong id="bestScoreValue">0</strong>
+                  </div>
+                </div>
+              </section>
+
+              <section class="hud-panel data-panel node-panel">
+                <div class="panel-heading">
+                  <h2>NODE TELEMETRY</h2>
+                  <span class="node-indicator" aria-hidden="true"></span>
+                </div>
+                <dl class="node-details">
+                  <div><dt>NODE ID</dt><dd id="nodeId">NONE</dd></div>
+                  <div><dt>CHARGE</dt><dd id="nodeCharge">—</dd></div>
+                  <div><dt>CONNECTION</dt><dd id="nodeConnection">NO NODE SELECTED</dd></div>
+                  <div><dt>ENERGY FLOW</dt><dd id="nodeFlow">STANDBY</dd></div>
+                </dl>
+              </section>
+            </aside>
+
+            <div id="pauseOverlay" class="pause-overlay" hidden>
+              <div class="pause-card hud-panel">
+                <span class="pause-orbit" aria-hidden="true"></span>
+                <p>NETWORK ON HOLD</p>
+                <strong>DIVE PAUSED</strong>
+                <span>Resume when you are ready.</span>
+              </div>
             </div>
           </div>
+
+          <section
+            id="mainMenuScreen"
+            class="app-screen main-menu-screen"
+            aria-labelledby="mainMenuTitle"
+            hidden
+          >
+            <div class="menu-content">
+              <span class="menu-kicker">DEEP OCEAN SYSTEMS // SECTOR 05</span>
+              <h2 id="mainMenuTitle">BIOLUMINESCENT REEF</h2>
+              <p class="menu-subtitle">AUTOCLAVE NETWORK CONTROL</p>
+              <div class="main-menu-actions">
+                <button class="screen-button screen-button-primary" type="button" data-action="play-game">
+                  PLAY GAME
+                  <span aria-hidden="true">→</span>
+                </button>
+                <button class="screen-button" type="button" data-action="open-level-select">
+                  LEVEL SELECT
+                </button>
+                <button class="screen-button" type="button" data-action="open-how-to">
+                  HOW TO PLAY
+                </button>
+                <button class="screen-button" type="button" data-action="open-settings">
+                  SETTINGS
+                </button>
+              </div>
+              <div class="menu-footer">
+                <span class="reef-status"><i aria-hidden="true"></i> REEF SYSTEM ONLINE</span>
+                <button
+                  class="preference-toggle menu-sound-toggle"
+                  type="button"
+                  data-action="toggle-sound"
+                  data-sound-toggle
+                  aria-pressed="true"
+                >
+                  SOUND ON
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <section
+            id="levelSelectScreen"
+            class="app-screen sub-screen level-select-screen"
+            aria-labelledby="levelSelectTitle"
+            hidden
+          >
+            <header class="screen-topbar">
+              <button class="back-button" type="button" data-action="back">
+                <span aria-hidden="true">←</span> BACK
+              </button>
+              <div class="screen-heading">
+                <p class="screen-eyebrow">DIVE ARCHIVE // FIVE SECTORS</p>
+                <h2 id="levelSelectTitle">SELECT A DIVE SITE</h2>
+                <p>Choose an unlocked sector to begin your mission.</p>
+              </div>
+              <span class="screen-count"><strong>05</strong> SECTORS</span>
+            </header>
+            <div id="levelCards" class="level-card-grid" aria-live="polite"></div>
+          </section>
+
+          <section
+            id="howToScreen"
+            class="app-screen sub-screen how-to-screen"
+            aria-labelledby="howToTitle"
+            hidden
+          >
+            <header class="screen-topbar">
+              <button class="back-button" type="button" data-action="back">
+                <span aria-hidden="true">←</span> BACK
+              </button>
+              <div class="screen-heading">
+                <p class="screen-eyebrow">FIELD GUIDE // NETWORK OPERATIONS</p>
+                <h2 id="howToTitle">HOW TO PLAY</h2>
+                <p>Restore the reef one stable connection at a time.</p>
+              </div>
+              <span class="screen-count"><strong>01</strong> GUIDE</span>
+            </header>
+            <ol class="instruction-list">
+              <li>
+                <span class="instruction-number">01</span>
+                <div><h3>Choose a sector</h3><p>Begin with Reef Awakening. Completing a sector unlocks the next dive site.</p></div>
+              </li>
+              <li>
+                <span class="instruction-number">02</span>
+                <div><h3>Route the current</h3><p>Connect energy nodes and follow each sector's charge requirements.</p></div>
+              </li>
+              <li>
+                <span class="instruction-number">03</span>
+                <div><h3>Stabilize the chamber</h3><p>Keep pressure within its safe range while sterilization progress builds.</p></div>
+              </li>
+              <li>
+                <span class="instruction-number">04</span>
+                <div><h3>Watch the tide</h3><p>Mind the countdown and time your routes around moving barriers.</p></div>
+              </li>
+            </ol>
+          </section>
+
+          <section
+            id="settingsScreen"
+            class="app-screen sub-screen settings-screen"
+            aria-labelledby="settingsTitle"
+            hidden
+          >
+            <header class="screen-topbar">
+              <button class="back-button" type="button" data-action="back">
+                <span aria-hidden="true">←</span> BACK
+              </button>
+              <div class="screen-heading">
+                <p class="screen-eyebrow">SYSTEM CONFIGURATION</p>
+                <h2 id="settingsTitle">SETTINGS</h2>
+                <p>Adjust your dive interface and preferences.</p>
+              </div>
+              <span class="screen-count"><strong>SYS</strong> CONFIG</span>
+            </header>
+            <div class="settings-list">
+              <div class="settings-row">
+                <div><h3>Sound effects</h3><p>Interface and gameplay audio</p></div>
+                <button
+                  class="preference-toggle"
+                  type="button"
+                  data-action="toggle-sound"
+                  data-sound-toggle
+                  aria-pressed="true"
+                >
+                  SOUND ON
+                </button>
+              </div>
+              <div class="settings-row">
+                <div><h3>Music</h3><p>Ambient reef soundtrack</p></div>
+                <button
+                  class="preference-toggle"
+                  type="button"
+                  data-action="toggle-music"
+                  data-music-toggle
+                  aria-pressed="true"
+                >
+                  MUSIC ON
+                </button>
+              </div>
+              <div class="settings-row volume-row">
+                <div><h3>Master volume</h3><p>Overall audio output</p></div>
+                <div class="volume-control">
+                  <input id="masterVolume" type="range" min="0" max="100" step="1" value="70" />
+                  <output id="masterVolumeValue" for="masterVolume">70%</output>
+                </div>
+              </div>
+              <div class="settings-row reset-row">
+                <div><h3>Reset game progress</h3><p>Clear unlocked sectors and completion records</p></div>
+                <button class="screen-button danger-button" type="button" data-action="confirm-reset">
+                  RESET PROGRESS
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <dialog id="resetProgressDialog" class="settings-dialog">
+            <div class="dialog-content">
+              <span class="dialog-kicker">CONFIRM SYSTEM RESET</span>
+              <h2>Reset all progress?</h2>
+              <p>This clears completed sectors and best score. Only Reef Awakening will remain unlocked.</p>
+              <div class="dialog-actions">
+                <button class="screen-button" type="button" data-action="cancel-reset">KEEP PROGRESS</button>
+                <button class="screen-button danger-button" type="button" data-action="reset-progress">
+                  RESET ALL
+                </button>
+              </div>
+            </div>
+          </dialog>
 
           <div
             id="gameNotifications"

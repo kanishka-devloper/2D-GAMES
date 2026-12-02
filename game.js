@@ -15,6 +15,7 @@
     LEVEL_COMPLETE: "LEVEL_COMPLETE",
     GAME_OVER: "GAME_OVER",
     FINAL_VICTORY: "FINAL_VICTORY",
+    SETTINGS: "SETTINGS",
   });
   const LEVEL_CONFIGS = window.LEVEL_CONFIGS;
   const canvas = document.getElementById("gameCanvas");
@@ -33,6 +34,8 @@
     gameOver: false,
     isVictory: false,
     soundEnabled: true,
+    musicEnabled: true,
+    masterVolume: 0.7,
   };
 
   let context;
@@ -63,6 +66,8 @@
       gameState.unlockedLevels = savedData.unlockedLevels;
       gameState.completedLevels = savedData.completedLevels;
       gameState.soundEnabled = savedData.soundEnabled;
+      gameState.musicEnabled = savedData.musicEnabled;
+      gameState.masterVolume = savedData.masterVolume;
       bestScore = savedData.bestScore;
       particles = createParticles();
       frameLoopStarted = true;
@@ -108,6 +113,8 @@
       completedLevels: [],
       bestScore: 0,
       soundEnabled: true,
+      musicEnabled: true,
+      masterVolume: 0.7,
     };
 
     try {
@@ -151,6 +158,14 @@
             : 0,
         soundEnabled:
           typeof saved.soundEnabled === "boolean" ? saved.soundEnabled : true,
+        musicEnabled:
+          typeof saved.musicEnabled === "boolean" ? saved.musicEnabled : true,
+        masterVolume:
+          Number.isFinite(saved.masterVolume) &&
+          saved.masterVolume >= 0 &&
+          saved.masterVolume <= 1
+            ? saved.masterVolume
+            : 0.7,
       };
     } catch (error) {
       console.warn("Unable to load saved game data; using defaults.", error);
@@ -167,6 +182,8 @@
           completedLevels: gameState.completedLevels,
           bestScore,
           soundEnabled: gameState.soundEnabled,
+          musicEnabled: gameState.musicEnabled,
+          masterVolume: gameState.masterVolume,
         }),
       );
     } catch (error) {
@@ -200,6 +217,47 @@
     gameState.gameOver = false;
     gameState.isVictory = false;
     return true;
+  }
+
+  function setMusicEnabled(enabled) {
+    if (typeof enabled !== "boolean") {
+      return false;
+    }
+
+    gameState.musicEnabled = enabled;
+    saveGameData();
+    return true;
+  }
+
+  function setMasterVolume(volume, persist = true) {
+    if (!Number.isFinite(volume)) {
+      return false;
+    }
+
+    gameState.masterVolume = Math.min(1, Math.max(0, volume));
+    if (persist) {
+      saveGameData();
+    }
+    return true;
+  }
+
+  function resetProgress() {
+    const firstLevel = LEVEL_CONFIGS[0];
+    gameState.currentScreen = SCREEN_STATES.MAIN_MENU;
+    gameState.currentLevel = firstLevel.id;
+    gameState.unlockedLevels = [firstLevel.id];
+    gameState.completedLevels = [];
+    gameState.score = 0;
+    gameState.timer = 0;
+    gameState.pressure = firstLevel.initialPressure;
+    gameState.sterilizationProgress = 0;
+    gameState.selectedNode = null;
+    gameState.isRunning = false;
+    gameState.isPaused = false;
+    gameState.gameOver = false;
+    gameState.isVictory = false;
+    bestScore = 0;
+    saveGameData();
   }
 
   function pauseGame() {
@@ -266,6 +324,7 @@
       SCREEN_STATES.MAIN_MENU,
       SCREEN_STATES.LEVEL_SELECT,
       SCREEN_STATES.HOW_TO_PLAY,
+      SCREEN_STATES.SETTINGS,
     ];
     if (!navigableScreens.includes(screen)) {
       return false;
@@ -736,38 +795,16 @@
 
   function drawTitle() {
     if (
-      gameState.currentScreen === SCREEN_STATES.PLAYING ||
-      gameState.currentScreen === SCREEN_STATES.PAUSED
+      ![
+        SCREEN_STATES.LEVEL_COMPLETE,
+        SCREEN_STATES.GAME_OVER,
+        SCREEN_STATES.FINAL_VICTORY,
+      ].includes(gameState.currentScreen)
     ) {
       return;
     }
 
-    if (gameState.currentScreen !== SCREEN_STATES.MAIN_MENU) {
-      drawScreenTitle();
-      return;
-    }
-
-    const titleGlow = context.createRadialGradient(640, 326, 35, 640, 326, 310);
-    titleGlow.addColorStop(0, "rgba(3, 24, 48, 0.52)");
-    titleGlow.addColorStop(0.64, "rgba(3, 24, 48, 0.24)");
-    titleGlow.addColorStop(1, "rgba(3, 24, 48, 0)");
-    context.fillStyle = titleGlow;
-    context.fillRect(280, 205, 720, 245);
-
-    context.textAlign = "center";
-    context.textBaseline = "middle";
-
-    context.fillStyle = "#b9fbff";
-    context.font = "700 52px Arial, Helvetica, sans-serif";
-    context.shadowColor = "rgba(70, 235, 246, 0.5)";
-    context.shadowBlur = 18;
-    context.fillText("BIOLUMINESCENT REEF", WIDTH / 2, HEIGHT / 2 - 32);
-
-    context.shadowBlur = 0;
-    context.fillStyle = "#69d9e8";
-    context.font = "22px Arial, Helvetica, sans-serif";
-    context.fillText("PROJECT INITIALIZED", WIDTH / 2, HEIGHT / 2 + 34);
-    context.shadowBlur = 0;
+    drawScreenTitle();
   }
 
   function drawScreenTitle() {
@@ -782,6 +819,7 @@
       [SCREEN_STATES.LEVEL_COMPLETE]: "LEVEL COMPLETE",
       [SCREEN_STATES.GAME_OVER]: "DIVE COMPLETE",
       [SCREEN_STATES.FINAL_VICTORY]: "REEF NETWORK RESTORED",
+      [SCREEN_STATES.SETTINGS]: "DIVE SETTINGS",
     };
 
     context.textAlign = "center";
@@ -859,6 +897,9 @@
     showScreen,
     unlockNextLevel,
     setSoundEnabled,
+    setMusicEnabled,
+    setMasterVolume,
+    resetProgress,
     getBestScore: () => bestScore,
   };
 
