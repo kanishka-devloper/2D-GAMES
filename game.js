@@ -5,6 +5,114 @@
   const HEIGHT = 720;
   const MAX_DELTA_TIME = 0.05;
   const PARTICLE_COUNT = 72;
+  const BUBBLE_COUNT = 16;
+  const EFFECT_PARTICLE_COUNT = 96;
+  const ENVIRONMENT_THEMES = Object.freeze({
+    1: {
+      surface: "#09203a",
+      midwater: "#0b3d55",
+      lower: "#0b5660",
+      deep: "#031b31",
+      glow: "rgba(44, 197, 178, 0.2)",
+      haze: "rgba(57, 224, 206, 0.09)",
+      reef: "#073146",
+      shelf: "#1a5060",
+      ray: "#b9fff0",
+      current: "#42d5cb",
+      coral: "#45f0e2",
+      coralAccent: "#a77aff",
+      particle: "#d9ffff",
+      activeRail: "#53f5ff",
+      atmosphere: "calm",
+    },
+    2: {
+      surface: "#081a39",
+      midwater: "#123d6a",
+      lower: "#075a78",
+      deep: "#06182f",
+      glow: "rgba(45, 136, 232, 0.2)",
+      haze: "rgba(72, 179, 255, 0.1)",
+      reef: "#0a3152",
+      shelf: "#164c69",
+      ray: "#9bdcff",
+      current: "#40bfff",
+      coral: "#48d9ff",
+      coralAccent: "#8c8dff",
+      particle: "#bcecff",
+      activeRail: "#59caff",
+      atmosphere: "current",
+    },
+    3: {
+      surface: "#07142b",
+      midwater: "#0a2945",
+      lower: "#123c5b",
+      deep: "#020d21",
+      glow: "rgba(61, 120, 176, 0.16)",
+      haze: "rgba(107, 168, 214, 0.065)",
+      reef: "#08263e",
+      shelf: "#16445b",
+      ray: "#a9d8ff",
+      current: "#68b5e7",
+      coral: "#52cde0",
+      coralAccent: "#8c8aff",
+      particle: "#c5e5ff",
+      activeRail: "#6bd5ff",
+      atmosphere: "pressure",
+    },
+    4: {
+      surface: "#061b32",
+      midwater: "#0a4055",
+      lower: "#0c5961",
+      deep: "#03172d",
+      glow: "rgba(32, 174, 178, 0.18)",
+      haze: "rgba(80, 219, 211, 0.085)",
+      reef: "#073447",
+      shelf: "#174e61",
+      ray: "#a1fff1",
+      current: "#3de6d0",
+      coral: "#40e4d7",
+      coralAccent: "#9f89ff",
+      particle: "#c9fff5",
+      activeRail: "#5cffe4",
+      atmosphere: "current",
+    },
+    5: {
+      surface: "#0b102b",
+      midwater: "#18294f",
+      lower: "#173d62",
+      deep: "#030b20",
+      glow: "rgba(133, 87, 210, 0.2)",
+      haze: "rgba(103, 148, 237, 0.085)",
+      reef: "#171e43",
+      shelf: "#243b5a",
+      ray: "#d4bdff",
+      current: "#8caeff",
+      coral: "#7be9ed",
+      coralAccent: "#c18cff",
+      particle: "#ded7ff",
+      activeRail: "#8fe9ff",
+      atmosphere: "final",
+    },
+  });
+  const LIGHT_RAYS = Object.freeze([
+    { origin: 235, spread: 105, length: 590, phase: 0.2, alpha: 0.09 },
+    { origin: 510, spread: 88, length: 500, phase: 1.6, alpha: 0.07 },
+    { origin: 790, spread: 120, length: 560, phase: 2.8, alpha: 0.08 },
+    { origin: 1080, spread: 100, length: 510, phase: 4.1, alpha: 0.07 },
+  ]);
+  const CORAL_BRANCHES = Object.freeze([
+    [0, 0, -31, -42, -24, -98],
+    [0, -20, 26, -48, 18, -83],
+    [-17, -45, -49, -68, -54, -111],
+    [12, -48, 48, -71, 51, -116],
+    [-28, -73, -6, -93, -10, -129],
+    [31, -77, 9, -99, 15, -137],
+  ]);
+  const ACTIVE_RAIL_DASH = Object.freeze([3, 9]);
+  const IDLE_RAIL_DASH = Object.freeze([3, 12]);
+  const CURRENT_DASH = Object.freeze([18, 30]);
+  const SOLID_DASH = Object.freeze([]);
+  const SELECTED_NODE_DASH = Object.freeze([4, 4]);
   const NODE_MOVE_AREA = Object.freeze({
     left: 295,
     right: 985,
@@ -94,6 +202,20 @@
     failure: [
       { frequency: 240, endFrequency: 110, duration: 0.42, volume: 0.05 },
     ],
+    bubble: [
+      { frequency: 470, endFrequency: 310, duration: 0.16, volume: 0.018 },
+    ],
+    achievement: [
+      { frequency: 587.33, duration: 0.12, volume: 0.035 },
+      { frequency: 783.99, duration: 0.14, delay: 0.08, volume: 0.04 },
+      { frequency: 987.77, duration: 0.2, delay: 0.18, volume: 0.045 },
+    ],
+    victory: [
+      { frequency: 392, duration: 0.38, volume: 0.035 },
+      { frequency: 523.25, duration: 0.42, delay: 0.08, volume: 0.04 },
+      { frequency: 659.25, duration: 0.48, delay: 0.16, volume: 0.04 },
+      { frequency: 783.99, duration: 0.62, delay: 0.24, volume: 0.045 },
+    ],
   });
   const ALL_CHARGE_TYPES = Object.keys(CHARGE_PALETTE);
   const SAVE_KEY = "bioluminescentReefSave";
@@ -162,8 +284,11 @@
 
   let context;
   let previousFrameTime = 0;
-  let elapsedTime = 0;
+  let visualTime = 0;
   let particles = [];
+  let bubbles = [];
+  let effectParticles = [];
+  let effectParticleCursor = 0;
   let currentNodes = [];
   let currentRails = [];
   let currentBarriers = [];
@@ -176,10 +301,21 @@
   let bestScore = 0;
   let frameLoopStarted = false;
   let audioContext = null;
+  let ambientNoiseBuffer = null;
   let masterAudioGain = null;
   let musicAudioGain = null;
   let soundEffectsGain = null;
-  let musicOscillators = [];
+  let musicSources = [];
+  let bubbleAudioCooldown = 0;
+  let backgroundCacheCanvas = null;
+  let backgroundCacheLevel = 0;
+  let levelTransitionAnimation = null;
+  let levelHeadingAnimation = null;
+  const railPointScratch = { x: 0, y: 0 };
+  const reducedMotionPreference =
+    typeof window.matchMedia === "function"
+      ? window.matchMedia("(prefers-reduced-motion: reduce)")
+      : null;
   let audioUnavailableWarningShown = false;
 
   function initGame() {
@@ -216,6 +352,9 @@
       applyDisplayScale();
       bestScore = savedData.bestScore;
       particles = createParticles();
+      bubbles = createBubbles();
+      effectParticles = createEffectParticlePool();
+      refreshBackgroundCache();
       frameLoopStarted = true;
       requestAnimationFrame(gameLoop);
     } catch (error) {
@@ -709,6 +848,15 @@
 
     gameState.achievements.push(achievementId);
     saveGameData();
+    playAudioCue("achievement");
+    const target = currentNodes.find((node) => node.type === "target");
+    emitEffectParticles(
+      target?.x ?? WIDTH / 2,
+      target?.y ?? HEIGHT / 2,
+      24,
+      getEnvironmentTheme().coralAccent,
+      58,
+    );
     window.reefHud?.notify(
       "achievement-unlocked",
       `Achievement unlocked: ${achievement.title}.`,
@@ -735,7 +883,7 @@
       !musicAudioGain ||
       audioContext.state !== "running" ||
       !gameState.musicEnabled ||
-      musicOscillators.length > 0
+      musicSources.length > 0
     ) {
       return;
     }
@@ -761,7 +909,29 @@
         voiceGain.disconnect();
       };
       oscillator.start(now);
-      musicOscillators.push(oscillator);
+      musicSources.push(oscillator);
+    }
+
+    if (ambientNoiseBuffer) {
+      const source = audioContext.createBufferSource();
+      const filter = audioContext.createBiquadFilter();
+      const noiseGain = audioContext.createGain();
+      source.buffer = ambientNoiseBuffer;
+      source.loop = true;
+      filter.type = "lowpass";
+      filter.frequency.value = 310;
+      filter.Q.value = 0.55;
+      noiseGain.gain.value = 0.12;
+      source.connect(filter);
+      filter.connect(noiseGain);
+      noiseGain.connect(musicAudioGain);
+      source.onended = () => {
+        source.disconnect();
+        filter.disconnect();
+        noiseGain.disconnect();
+      };
+      source.start(now);
+      musicSources.push(source);
     }
 
     const swell = audioContext.createOscillator();
@@ -775,21 +945,21 @@
       swellGain.disconnect();
     };
     swell.start(now);
-    musicOscillators.push(swell);
+    musicSources.push(swell);
   }
 
   function stopAmbientMusic() {
-    if (!audioContext || !musicAudioGain || musicOscillators.length === 0) {
+    if (!audioContext || !musicAudioGain || musicSources.length === 0) {
       return;
     }
 
     const now = audioContext.currentTime;
     musicAudioGain.gain.cancelScheduledValues(now);
     musicAudioGain.gain.setTargetAtTime(0, now, 0.045);
-    const oscillators = musicOscillators;
-    musicOscillators = [];
-    for (const oscillator of oscillators) {
-      oscillator.stop(now + 0.18);
+    const sources = musicSources;
+    musicSources = [];
+    for (const source of sources) {
+      source.stop(now + 0.18);
     }
   }
 
@@ -807,6 +977,17 @@
     try {
       if (!audioContext) {
         audioContext = new AudioContextConstructor();
+        const noiseLength = Math.floor(audioContext.sampleRate * 2);
+        ambientNoiseBuffer = audioContext.createBuffer(
+          1,
+          noiseLength,
+          audioContext.sampleRate,
+        );
+        const noiseSamples = ambientNoiseBuffer.getChannelData(0);
+        for (let index = 0; index < noiseSamples.length; index += 1) {
+          const edgeFade = Math.min(1, index / 256, (noiseSamples.length - index - 1) / 256);
+          noiseSamples[index] = (Math.random() * 2 - 1) * edgeFade;
+        }
         masterAudioGain = audioContext.createGain();
         musicAudioGain = audioContext.createGain();
         soundEffectsGain = audioContext.createGain();
@@ -907,6 +1088,35 @@
     };
   }
 
+  function animateLevelTransition() {
+    if (reducedMotionPreference?.matches) {
+      return;
+    }
+
+    levelTransitionAnimation?.cancel();
+    levelHeadingAnimation?.cancel();
+    if (typeof canvas.animate === "function") {
+      levelTransitionAnimation = canvas.animate(
+        [
+          { opacity: 0.72, filter: "brightness(0.82) saturate(0.88)" },
+          { opacity: 1, filter: "brightness(1) saturate(1)" },
+        ],
+        { duration: 420, easing: "ease-out" },
+      );
+    }
+
+    const levelHeading = document.querySelector(".level-heading-copy");
+    if (levelHeading && typeof levelHeading.animate === "function") {
+      levelHeadingAnimation = levelHeading.animate(
+        [
+          { opacity: 0.55, transform: "translateY(5px)" },
+          { opacity: 1, transform: "translateY(0)" },
+        ],
+        { duration: 320, easing: "ease-out" },
+      );
+    }
+  }
+
   function ensureCurrentDailyChallenge() {
     const today = getUtcDateKey();
     if (gameState.dailyChallenge?.date !== today) {
@@ -958,6 +1168,13 @@
     currentNodes = level.nodeConfiguration.nodes.map(createNode);
     currentRails = createLevelRails(level, currentNodes);
     currentBarriers = createLevelBarriers(level, currentRails);
+    if (backgroundCacheLevel !== level.id) {
+      refreshBackgroundCache();
+    }
+    for (const particle of effectParticles) {
+      particle.active = false;
+    }
+    effectParticleCursor = 0;
     updateTidalBarriers();
     dragSession = null;
     keyboardFocusNodeId = null;
@@ -982,6 +1199,7 @@
     }
     saveGameData();
     requestAnimationFrame(() => canvas.focus({ preventScroll: true }));
+    animateLevelTransition();
     window.reefHud?.notify("level-guidance", level.objective, 4500);
     return true;
   }
@@ -1293,6 +1511,22 @@
 
     playAudioCue("complete");
     const level = LEVEL_CONFIGS[gameState.currentLevel - 1];
+    const finalLevelId = LEVEL_CONFIGS[LEVEL_CONFIGS.length - 1].id;
+    const isFinalCampaignCompletion =
+      gameState.activeMode === "CAMPAIGN" && gameState.currentLevel === finalLevelId;
+    const target = currentNodes.find((node) => node.type === "target");
+    const theme = getEnvironmentTheme();
+    emitEffectParticles(
+      target?.x ?? WIDTH / 2,
+      target?.y ?? HEIGHT / 2,
+      isFinalCampaignCompletion ? 56 : 38,
+      theme.coralAccent,
+      isFinalCampaignCompletion ? 105 : 76,
+    );
+    if (isFinalCampaignCompletion) {
+      playAudioCue("victory");
+      emitEffectParticles(WIDTH / 2, HEIGHT / 2, 44, theme.coral, 130);
+    }
     gameState.earnedStars = calculateLevelStars(level);
     const timeBonus = level.timerEnabled ? Math.floor(gameState.timer * 5) : 0;
     const chargeBonus = Math.max(0, gameState.chargeReserve || 0) * 10;
@@ -1319,7 +1553,6 @@
         ? "REEF RESTORED"
         : "SECTOR COMPLETE";
 
-    const finalLevelId = LEVEL_CONFIGS[LEVEL_CONFIGS.length - 1].id;
     if (gameState.currentLevel === finalLevelId) {
       gameState.currentScreen = SCREEN_STATES.FINAL_VICTORY;
       gameState.isVictory = true;
@@ -1402,7 +1635,11 @@
   function update(deltaTime) {
     const safeDelta = Number.isFinite(deltaTime) ? Math.max(0, deltaTime) : 0;
     const frameTime = Math.min(safeDelta, MAX_DELTA_TIME);
-    elapsedTime += frameTime;
+    const paused = gameState.currentScreen === SCREEN_STATES.PAUSED;
+    const movementDelta = reducedMotionPreference?.matches ? 0 : frameTime;
+    if (!paused) {
+      visualTime += movementDelta;
+    }
 
     const gameplayActive =
       gameState.currentScreen === SCREEN_STATES.PLAYING && gameState.isRunning;
@@ -1424,22 +1661,26 @@
       }
     }
 
-    for (const particle of particles) {
-      particle.y -= particle.speed * frameTime;
-      particle.x += Math.sin(elapsedTime * particle.drift + particle.phase) *
-        particle.driftStrength *
-        frameTime;
+    if (!paused) {
+      for (const particle of particles) {
+        particle.y -= particle.speed * movementDelta;
+        particle.x += Math.sin(visualTime * particle.drift + particle.phase) *
+          particle.driftStrength *
+          movementDelta;
 
-      if (particle.y < -4) {
-        particle.y = HEIGHT + 4;
-        particle.x = Math.random() * WIDTH;
-      }
+        if (particle.y < -4) {
+          particle.y = HEIGHT + 4;
+          particle.x = Math.random() * WIDTH;
+        }
 
-      if (particle.x < -4) {
-        particle.x = WIDTH + 4;
-      } else if (particle.x > WIDTH + 4) {
-        particle.x = -4;
+        if (particle.x < -4) {
+          particle.x = WIDTH + 4;
+        } else if (particle.x > WIDTH + 4) {
+          particle.x = -4;
+        }
       }
+      updateBubbles(movementDelta, frameTime);
+      updateEffectParticles(frameTime, movementDelta);
     }
 
     if (gameplayActive) {
@@ -1801,6 +2042,11 @@
         Number.isFinite(configuration.chargeCost) && configuration.chargeCost > 0
           ? configuration.chargeCost
           : 1,
+      flowPhase:
+        ((configuration.startNodeId.length * 17 +
+          configuration.endNodeId.length * 31) %
+          100) /
+        100,
       barrierIds: [],
       controlPoint,
       controlOffset: controlPoint
@@ -1979,6 +2225,14 @@
     rail.energyFlow = !rail.blocked;
     rail.activationEffect = 0.9;
     playAudioCue("connect");
+    const connectionPoint = getRailPoint(rail, 0.5, railPointScratch);
+    emitEffectParticles(
+      connectionPoint.x,
+      connectionPoint.y,
+      14,
+      getEnvironmentTheme().activeRail,
+      54,
+    );
     if (gameState.chargeReserve !== null) {
       gameState.chargeReserve -= rail.chargeCost;
     }
@@ -2652,13 +2906,14 @@
   }
 
   function render() {
+    const theme = getEnvironmentTheme();
     drawOceanBackground();
-    drawLightRays();
-    drawDistantReef();
-    drawReefShelves();
-    drawSeaPlants();
-    drawCoralFormations();
-    drawParticles();
+    drawLightRays(theme);
+    drawLevelAtmosphere(theme);
+    drawSeaPlants(theme);
+    drawCoralFormations(theme);
+    drawParticles(theme);
+    drawBubbles(theme);
     if (
       gameState.currentScreen === SCREEN_STATES.PLAYING ||
       gameState.currentScreen === SCREEN_STATES.PAUSED
@@ -2667,6 +2922,14 @@
       drawTidalBarriers();
       drawEnergyNodes();
     }
+    if (
+      gameState.currentScreen === SCREEN_STATES.LEVEL_COMPLETE ||
+      gameState.currentScreen === SCREEN_STATES.DAILY_COMPLETE ||
+      gameState.currentScreen === SCREEN_STATES.FINAL_VICTORY
+    ) {
+      drawCompletionLighting(theme);
+    }
+    drawEffectParticles();
     drawTitle();
   }
 
@@ -2688,7 +2951,7 @@
           continue;
         }
 
-        const point = getRailPoint(rail, 0.5);
+        const point = getRailPoint(rail, 0.5, railPointScratch);
         const angle =
           Math.atan2(rail.endY - rail.startY, rail.endX - rail.startX) +
           Math.PI / 2;
@@ -2732,12 +2995,13 @@
     context.save();
     context.lineCap = "round";
     context.globalAlpha = rail.blocked ? 0.45 : rail.active ? 1 : 0.78;
+    const theme = getEnvironmentTheme();
     context.shadowColor = rail.blocked
       ? "#ff708f"
       : rail.active
-        ? "#53f5ff"
+        ? theme.activeRail
         : "#247f99";
-    context.shadowBlur = rail.active ? 20 + Math.sin(elapsedTime * 2) * 3 : 7;
+    context.shadowBlur = rail.active ? 20 + Math.sin(visualTime * 2) * 3 : 7;
     context.strokeStyle = rail.blocked
       ? "rgba(255, 112, 143, 0.68)"
       : rail.active
@@ -2757,27 +3021,40 @@
     traceRail(rail);
     context.stroke();
 
-    context.setLineDash([3, rail.active ? 9 : 12]);
-    context.lineDashOffset = 0;
+    context.setLineDash(rail.active ? ACTIVE_RAIL_DASH : IDLE_RAIL_DASH);
+    context.lineDashOffset = rail.active ? -visualTime * 12 : 0;
     context.strokeStyle = rail.active
-      ? "rgba(194, 143, 255, 0.9)"
+      ? theme.atmosphere === "current"
+        ? "rgba(147, 203, 255, 0.9)"
+        : "rgba(194, 143, 255, 0.9)"
       : "rgba(157, 125, 219, 0.48)";
     context.lineWidth = rail.active ? 1.4 : 0.8;
     traceRail(rail);
     context.stroke();
-    context.setLineDash([]);
+    context.setLineDash(SOLID_DASH);
 
     drawRailConnectionPoint(rail.startX, rail.startY, rail);
     drawRailConnectionPoint(rail.endX, rail.endY, rail);
     if (rail.activationEffect > 0) {
       const progress = 1 - rail.activationEffect / 0.9;
-      const point = getRailPoint(rail, progress);
+      const point = getRailPoint(rail, progress, railPointScratch);
       context.globalAlpha = rail.activationEffect / 0.9;
       context.fillStyle = "#e7ffff";
       context.shadowColor = "#8ffbff";
       context.shadowBlur = 18;
       context.beginPath();
       context.arc(point.x, point.y, 3.5, 0, Math.PI * 2);
+      context.fill();
+    }
+    if (rail.energyFlow) {
+      const progress = (visualTime * 0.16 + rail.flowPhase) % 1;
+      const point = getRailPoint(rail, progress, railPointScratch);
+      context.globalAlpha = 0.72;
+      context.fillStyle = "#eaffff";
+      context.shadowColor = theme.activeRail;
+      context.shadowBlur = 10;
+      context.beginPath();
+      context.arc(point.x, point.y, 2.4, 0, Math.PI * 2);
       context.fill();
     }
     context.restore();
@@ -2813,26 +3090,24 @@
     context.restore();
   }
 
-  function getRailPoint(rail, progress) {
+  function getRailPoint(rail, progress, point) {
     const t = Math.min(1, Math.max(0, progress));
     if (!rail.controlPoint) {
-      return {
-        x: rail.startX + (rail.endX - rail.startX) * t,
-        y: rail.startY + (rail.endY - rail.startY) * t,
-      };
+      point.x = rail.startX + (rail.endX - rail.startX) * t;
+      point.y = rail.startY + (rail.endY - rail.startY) * t;
+      return point;
     }
 
     const inverse = 1 - t;
-    return {
-      x:
-        inverse * inverse * rail.startX +
-        2 * inverse * t * rail.controlPoint.x +
-        t * t * rail.endX,
-      y:
-        inverse * inverse * rail.startY +
-        2 * inverse * t * rail.controlPoint.y +
-        t * t * rail.endY,
-    };
+    point.x =
+      inverse * inverse * rail.startX +
+      2 * inverse * t * rail.controlPoint.x +
+      t * t * rail.endX;
+    point.y =
+      inverse * inverse * rail.startY +
+      2 * inverse * t * rail.controlPoint.y +
+      t * t * rail.endY;
+    return point;
   }
 
   function drawEnergyNodes() {
@@ -2842,7 +3117,7 @@
   }
 
   function drawEnergyNode(node) {
-    const pulse = 0.5 + Math.sin(elapsedTime * 2.2 + node.pulsePhase) * 0.5;
+    const pulse = 0.5 + Math.sin(visualTime * 2.2 + node.pulsePhase) * 0.5;
     const selected = node.selected;
     const hovered = hoveredNodeId === node.id;
     const invalid =
@@ -2856,8 +3131,11 @@
     context.globalAlpha = node.active ? 1 : 0.55;
 
     context.shadowColor = invalid ? "#ff456f" : node.color;
+    const activeGlow = node.energyFlowStatus === "FLOWING" ? 5 : 0;
     context.shadowBlur =
-      (node.dragging ? 32 : selected ? 24 : hovered ? 19 : 12) + pulse * 4;
+      (node.dragging ? 32 : selected ? 24 : hovered ? 19 : 12) +
+      pulse * 4 +
+      activeGlow;
     const body = context.createRadialGradient(
       -radius * 0.28,
       -radius * 0.32,
@@ -2895,8 +3173,8 @@
 
     if (selected) {
       context.save();
-      context.rotate(-elapsedTime * 0.35);
-      context.setLineDash([4, 4]);
+      context.rotate(-visualTime * 0.35);
+      context.setLineDash(SELECTED_NODE_DASH);
       context.lineWidth = 1.5;
       context.globalAlpha = 0.85;
       context.beginPath();
@@ -3009,6 +3287,10 @@
     context.restore();
   }
 
+  function getEnvironmentTheme() {
+    return ENVIRONMENT_THEMES[gameState.currentLevel] || ENVIRONMENT_THEMES[1];
+  }
+
   function createParticles() {
     return Array.from({ length: PARTICLE_COUNT }, () => ({
       x: Math.random() * WIDTH,
@@ -3022,55 +3304,179 @@
     }));
   }
 
-  function drawOceanBackground() {
-    const background = context.createLinearGradient(0, 0, 0, HEIGHT);
-    background.addColorStop(0, "#06132d");
-    background.addColorStop(0.35, "#082b48");
-    background.addColorStop(0.72, "#075064");
-    background.addColorStop(1, "#031b31");
-    context.fillStyle = background;
-    context.fillRect(0, 0, WIDTH, HEIGHT);
-
-    const deepGlow = context.createRadialGradient(640, 320, 30, 640, 360, 690);
-    deepGlow.addColorStop(0, "rgba(12, 104, 126, 0.2)");
-    deepGlow.addColorStop(0.55, "rgba(5, 47, 76, 0.08)");
-    deepGlow.addColorStop(1, "rgba(1, 8, 24, 0.58)");
-    context.fillStyle = deepGlow;
-    context.fillRect(0, 0, WIDTH, HEIGHT);
-
-    drawWaterBands();
+  function createBubbles() {
+    return Array.from({ length: BUBBLE_COUNT }, () => {
+      const bubble = {
+        x: 0,
+        y: Math.random() * HEIGHT,
+        radius: 2 + Math.random() * 3.5,
+        speed: 9 + Math.random() * 14,
+        drift: 4 + Math.random() * 9,
+        phase: Math.random() * Math.PI * 2,
+        alpha: 0.18 + Math.random() * 0.16,
+        rightSide: Math.random() >= 0.5,
+      };
+      bubble.x = bubble.rightSide
+        ? 1000 + Math.random() * 260
+        : 16 + Math.random() * 268;
+      return bubble;
+    });
   }
 
-  function drawWaterBands() {
+  function createEffectParticlePool() {
+    return Array.from({ length: EFFECT_PARTICLE_COUNT }, () => ({
+      x: 0,
+      y: 0,
+      velocityX: 0,
+      velocityY: 0,
+      radius: 1,
+      life: 0,
+      lifetime: 1,
+      color: "#ffffff",
+      active: false,
+    }));
+  }
+
+  function emitEffectParticles(x, y, count, color, speed) {
+    if (effectParticles.length === 0) {
+      return;
+    }
+
+    const particleCount = Math.min(count, effectParticles.length);
+    for (let index = 0; index < particleCount; index += 1) {
+      const particle = effectParticles[effectParticleCursor];
+      effectParticleCursor =
+        (effectParticleCursor + 1) % effectParticles.length;
+      const angle =
+        (index / particleCount) * Math.PI * 2 + Math.random() * 0.24;
+      const velocity = speed * (0.55 + Math.random() * 0.65);
+      particle.x = x;
+      particle.y = y;
+      particle.velocityX = Math.cos(angle) * velocity;
+      particle.velocityY = Math.sin(angle) * velocity;
+      particle.radius = 1.2 + Math.random() * 2.1;
+      particle.lifetime = 0.42 + Math.random() * 0.54;
+      particle.life = particle.lifetime;
+      particle.color = color;
+      particle.active = true;
+    }
+  }
+
+  function updateBubbles(deltaTime, soundDeltaTime) {
+    bubbleAudioCooldown = Math.max(0, bubbleAudioCooldown - soundDeltaTime);
+    for (const bubble of bubbles) {
+      bubble.y -= bubble.speed * deltaTime;
+      bubble.x +=
+        Math.sin(visualTime * 0.8 + bubble.phase) * bubble.drift * deltaTime;
+      if (bubble.y + bubble.radius < 0) {
+        bubble.y = HEIGHT + bubble.radius;
+        bubble.x = bubble.rightSide
+          ? 1000 + Math.random() * 260
+          : 16 + Math.random() * 268;
+        if (
+          bubbleAudioCooldown === 0 &&
+          gameState.currentScreen === SCREEN_STATES.PLAYING &&
+          gameState.isRunning
+        ) {
+          playAudioCue("bubble");
+          bubbleAudioCooldown = 9;
+        }
+      }
+    }
+  }
+
+  function updateEffectParticles(deltaTime, movementDelta) {
+    for (const particle of effectParticles) {
+      if (!particle.active) {
+        continue;
+      }
+      particle.x += particle.velocityX * movementDelta;
+      particle.y += particle.velocityY * movementDelta;
+      particle.life = Math.max(0, particle.life - deltaTime);
+      if (particle.life === 0) {
+        particle.active = false;
+      }
+    }
+  }
+
+  function refreshBackgroundCache() {
+    if (!backgroundCacheCanvas) {
+      backgroundCacheCanvas = document.createElement("canvas");
+      backgroundCacheCanvas.width = WIDTH;
+      backgroundCacheCanvas.height = HEIGHT;
+    }
+
+    const cachedContext = backgroundCacheCanvas.getContext("2d");
+    if (!cachedContext) {
+      throw new Error("Unable to create the reef background cache.");
+    }
+
+    const previousContext = context;
+    context = cachedContext;
+    try {
+      const theme = getEnvironmentTheme();
+      context.clearRect(0, 0, WIDTH, HEIGHT);
+      const background = context.createLinearGradient(0, 0, 0, HEIGHT);
+      background.addColorStop(0, theme.surface);
+      background.addColorStop(0.35, theme.midwater);
+      background.addColorStop(0.72, theme.lower);
+      background.addColorStop(1, theme.deep);
+      context.fillStyle = background;
+      context.fillRect(0, 0, WIDTH, HEIGHT);
+
+      const deepGlow = context.createRadialGradient(
+        640,
+        320,
+        30,
+        640,
+        360,
+        690,
+      );
+      deepGlow.addColorStop(0, theme.glow);
+      deepGlow.addColorStop(0.55, theme.haze);
+      deepGlow.addColorStop(1, "rgba(1, 8, 24, 0.58)");
+      context.fillStyle = deepGlow;
+      context.fillRect(0, 0, WIDTH, HEIGHT);
+      drawDistantReef(theme);
+      drawReefShelves(theme);
+      backgroundCacheLevel = gameState.currentLevel;
+    } finally {
+      context = previousContext;
+    }
+  }
+
+  function drawOceanBackground() {
+    if (!backgroundCacheCanvas || backgroundCacheLevel !== gameState.currentLevel) {
+      refreshBackgroundCache();
+    }
+    context.drawImage(backgroundCacheCanvas, 0, 0);
+    drawWaterBands(getEnvironmentTheme());
+  }
+
+  function drawWaterBands(theme) {
     context.save();
     for (let i = 0; i < 5; i += 1) {
       const y = 110 + i * 112;
-      const alpha = 0.025 + (Math.sin(elapsedTime * 0.35 + i) + 1) * 0.012;
+      const alpha = 0.05 + (Math.sin(visualTime * 0.35 + i) + 1) * 0.04;
       const band = context.createLinearGradient(0, y, 0, y + 90);
       band.addColorStop(0, "rgba(65, 217, 231, 0)");
-      band.addColorStop(0.5, `rgba(65, 217, 231, ${alpha})`);
+      band.addColorStop(0.5, theme.current);
       band.addColorStop(1, "rgba(65, 217, 231, 0)");
       context.fillStyle = band;
+      context.globalAlpha = alpha;
       context.fillRect(0, y, WIDTH, 90);
     }
     context.restore();
   }
 
-  function drawLightRays() {
-    const rays = [
-      { origin: 235, spread: 105, length: 590, phase: 0.2, alpha: 0.09 },
-      { origin: 510, spread: 88, length: 500, phase: 1.6, alpha: 0.07 },
-      { origin: 790, spread: 120, length: 560, phase: 2.8, alpha: 0.08 },
-      { origin: 1080, spread: 100, length: 510, phase: 4.1, alpha: 0.07 },
-    ];
-
+  function drawLightRays(theme) {
     context.save();
-    for (const ray of rays) {
-      const sway = Math.sin(elapsedTime * 0.22 + ray.phase) * 24;
+    for (const ray of LIGHT_RAYS) {
+      const sway = Math.sin(visualTime * 0.22 + ray.phase) * 24;
       const startX = ray.origin + sway;
-      const endX = startX + Math.sin(elapsedTime * 0.15 + ray.phase) * 60;
+      const endX = startX + Math.sin(visualTime * 0.15 + ray.phase) * 60;
       const rayGradient = context.createLinearGradient(startX, 0, endX, ray.length);
-      rayGradient.addColorStop(0, `rgba(137, 251, 255, ${ray.alpha})`);
+      rayGradient.addColorStop(0, theme.ray);
       rayGradient.addColorStop(0.65, "rgba(89, 222, 237, 0.025)");
       rayGradient.addColorStop(1, "rgba(64, 203, 222, 0)");
 
@@ -3081,15 +3487,96 @@
       context.lineTo(endX - ray.spread, ray.length);
       context.closePath();
       context.fillStyle = rayGradient;
+      context.globalAlpha = ray.alpha * (theme.atmosphere === "final" ? 1.25 : 1);
       context.fill();
     }
     context.restore();
   }
 
-  function drawDistantReef() {
+  function drawLevelAtmosphere(theme) {
+    if (theme.atmosphere === "current") {
+      context.save();
+      context.lineCap = "round";
+      for (let lane = 0; lane < 4; lane += 1) {
+        const topLane = lane < 2;
+        const y = topLane ? 112 + lane * 34 : 624 + (lane - 2) * 34;
+        const phase = visualTime * (gameState.currentLevel === 2 ? 0.36 : 0.52) + lane;
+        const driftA = Math.sin(phase) * 9;
+        const driftB = Math.sin(phase + 2.3) * 13;
+        context.beginPath();
+        context.moveTo(0, y);
+        context.bezierCurveTo(
+          320,
+          y + driftA,
+          900,
+          y + driftB,
+          WIDTH,
+          y + Math.sin(phase + 4.1) * 8,
+        );
+        context.globalAlpha = lane % 2 === 0 ? 0.11 : 0.065;
+        context.strokeStyle = theme.current;
+        context.lineWidth = lane % 2 === 0 ? 2 : 1;
+        context.setLineDash(lane % 2 === 0 ? CURRENT_DASH : SOLID_DASH);
+        context.lineDashOffset = -visualTime * 11;
+        context.stroke();
+      }
+      context.setLineDash(SOLID_DASH);
+      context.restore();
+      return;
+    }
+
+    if (theme.atmosphere === "pressure") {
+      context.save();
+      context.globalAlpha = 0.07;
+      context.strokeStyle = theme.ray;
+      context.lineWidth = 1;
+      for (let ring = 0; ring < 4; ring += 1) {
+        const radius = 62 + ring * 29 + Math.sin(visualTime * 0.24 + ring) * 3;
+        context.beginPath();
+        context.arc(112, 362, radius, -Math.PI * 0.46, Math.PI * 0.46);
+        context.stroke();
+        context.beginPath();
+        context.arc(1168, 362, radius, Math.PI * 0.54, Math.PI * 1.46);
+        context.stroke();
+      }
+      context.restore();
+      return;
+    }
+
+    if (theme.atmosphere === "final") {
+      const light = context.createRadialGradient(640, 345, 20, 640, 345, 530);
+      light.addColorStop(0, "rgba(151, 129, 255, 0.075)");
+      light.addColorStop(0.55, "rgba(105, 159, 255, 0.035)");
+      light.addColorStop(1, "rgba(4, 10, 32, 0)");
+      context.fillStyle = light;
+      context.fillRect(0, 0, WIDTH, HEIGHT);
+    }
+  }
+
+  function drawCompletionLighting(theme) {
+    const victory = gameState.currentScreen === SCREEN_STATES.FINAL_VICTORY;
+    const glow = context.createRadialGradient(
+      WIDTH / 2,
+      HEIGHT / 2,
+      24,
+      WIDTH / 2,
+      HEIGHT / 2,
+      victory ? 560 : 390,
+    );
+    glow.addColorStop(
+      0,
+      victory ? "rgba(174, 142, 255, 0.15)" : "rgba(125, 255, 226, 0.1)",
+    );
+    glow.addColorStop(0.6, theme.haze);
+    glow.addColorStop(1, "rgba(2, 10, 26, 0)");
+    context.fillStyle = glow;
+    context.fillRect(0, 0, WIDTH, HEIGHT);
+  }
+
+  function drawDistantReef(theme) {
     context.save();
     context.globalAlpha = 0.42;
-    context.fillStyle = "#06263d";
+    context.fillStyle = theme.reef;
     context.beginPath();
     context.moveTo(0, 574);
     context.lineTo(0, 525);
@@ -3113,23 +3600,23 @@
     context.closePath();
     context.fill();
 
-    drawSilhouettePlant(92, 544, 64, 3, 0.13);
-    drawSilhouettePlant(1175, 534, 79, 4, 0.16);
-    drawSilhouettePlant(282, 572, 42, 3, 0.12);
-    drawSilhouettePlant(1030, 568, 48, 3, 0.12);
+    drawSilhouettePlant(92, 544, 64, 3, 0.13, theme.current);
+    drawSilhouettePlant(1175, 534, 79, 4, 0.16, theme.current);
+    drawSilhouettePlant(282, 572, 42, 3, 0.12, theme.current);
+    drawSilhouettePlant(1030, 568, 48, 3, 0.12, theme.current);
     context.restore();
   }
 
-  function drawSilhouettePlant(x, baseY, height, fronds, alpha) {
+  function drawSilhouettePlant(x, baseY, height, fronds, alpha, color) {
     context.save();
     context.globalAlpha = alpha;
-    context.strokeStyle = "#3e9c9b";
+    context.strokeStyle = color;
     context.lineWidth = 5;
     context.lineCap = "round";
 
     for (let i = 0; i < fronds; i += 1) {
       const baseX = x + (i - (fronds - 1) / 2) * 12;
-      const sway = Math.sin(elapsedTime * 0.7 + i) * 8;
+      const sway = Math.sin(visualTime * 0.7 + i) * 8;
       context.beginPath();
       context.moveTo(baseX, baseY);
       context.quadraticCurveTo(baseX + sway - 8, baseY - height * 0.58, baseX + sway, baseY - height);
@@ -3138,18 +3625,18 @@
     context.restore();
   }
 
-  function drawReefShelves() {
-    drawShelf(true);
-    drawShelf(false);
+  function drawReefShelves(theme) {
+    drawShelf(true, theme);
+    drawShelf(false, theme);
     drawBottomSeabed();
   }
 
-  function drawShelf(isLeft) {
+  function drawShelf(isLeft, theme) {
     context.save();
     const shelfGradient = context.createLinearGradient(0, 510, 0, HEIGHT);
-    shelfGradient.addColorStop(0, "#164e63");
+    shelfGradient.addColorStop(0, theme.shelf);
     shelfGradient.addColorStop(0.24, "#10394f");
-    shelfGradient.addColorStop(1, "#061a30");
+    shelfGradient.addColorStop(1, theme.deep);
 
     context.beginPath();
     if (isLeft) {
@@ -3236,11 +3723,11 @@
     context.restore();
   }
 
-  function drawSeaPlants() {
-    drawKelp(47, 624, 126, 4, 0.15, "#3ce4d2");
-    drawKelp(1230, 613, 144, 5, 0.18, "#47e9d8");
-    drawKelp(270, 640, 77, 3, 0.12, "#51cbd7");
-    drawKelp(1000, 635, 88, 3, 0.13, "#54d9d4");
+  function drawSeaPlants(theme) {
+    drawKelp(47, 624, 126, 4, 0.15, theme.coral);
+    drawKelp(1230, 613, 144, 5, 0.18, theme.current);
+    drawKelp(270, 640, 77, 3, 0.12, theme.coralAccent);
+    drawKelp(1000, 635, 88, 3, 0.13, theme.current);
   }
 
   function drawKelp(x, baseY, height, fronds, phase, color) {
@@ -3249,7 +3736,7 @@
     context.lineJoin = "round";
     for (let i = 0; i < fronds; i += 1) {
       const offset = (i - (fronds - 1) / 2) * 11;
-      const sway = Math.sin(elapsedTime * 0.8 + phase + i * 0.65);
+      const sway = Math.sin(visualTime * 0.8 + phase + i * 0.65);
       const tipX = x + offset + sway * 13;
       const tipY = baseY - height * (0.72 + (i % 3) * 0.1);
 
@@ -3280,27 +3767,19 @@
     context.restore();
   }
 
-  function drawCoralFormations() {
-    drawBranchingCoral(92, 584, 1.02, "#45f0e2", 0.8);
-    drawBranchingCoral(197, 595, 0.68, "#a77aff", 2.1);
-    drawFanCoral(314, 626, 0.76, "#38dfe0", 1.4);
-    drawBranchingCoral(1184, 576, 1.08, "#56f3df", 2.8);
-    drawBranchingCoral(1082, 597, 0.7, "#ba82ff", 0.3);
-    drawFanCoral(963, 632, 0.82, "#47d9ec", 2.4);
-    drawMushroomCoral(48, 617, 0.88, "#54f4e3", 1.1);
-    drawMushroomCoral(1245, 608, 0.9, "#bc7cff", 2.7);
+  function drawCoralFormations(theme) {
+    drawBranchingCoral(92, 584, 1.02, theme.coral, 0.8);
+    drawBranchingCoral(197, 595, 0.68, theme.coralAccent, 2.1);
+    drawFanCoral(314, 626, 0.76, theme.current, 1.4);
+    drawBranchingCoral(1184, 576, 1.08, theme.current, 2.8);
+    drawBranchingCoral(1082, 597, 0.7, theme.coralAccent, 0.3);
+    drawFanCoral(963, 632, 0.82, theme.coral, 2.4);
+    drawMushroomCoral(48, 617, 0.88, theme.coral, 1.1);
+    drawMushroomCoral(1245, 608, 0.9, theme.coralAccent, 2.7);
   }
 
   function drawBranchingCoral(x, baseY, scale, color, phase) {
-    const pulse = 0.78 + (Math.sin(elapsedTime * 1.35 + phase) + 1) * 0.12;
-    const branches = [
-      [0, 0, -31, -42, -24, -98],
-      [0, -20, 26, -48, 18, -83],
-      [-17, -45, -49, -68, -54, -111],
-      [12, -48, 48, -71, 51, -116],
-      [-28, -73, -6, -93, -10, -129],
-      [31, -77, 9, -99, 15, -137],
-    ];
+    const pulse = 0.78 + (Math.sin(visualTime * 1.35 + phase) + 1) * 0.12;
 
     context.save();
     context.translate(x, baseY);
@@ -3312,7 +3791,7 @@
     context.strokeStyle = color;
     context.globalAlpha = 0.78;
 
-    for (const [x1, y1, controlX, controlY, x2, y2] of branches) {
+    for (const [x1, y1, controlX, controlY, x2, y2] of CORAL_BRANCHES) {
       context.beginPath();
       context.moveTo(x1, y1);
       context.quadraticCurveTo(controlX, controlY, x2, y2);
@@ -3328,7 +3807,7 @@
   }
 
   function drawFanCoral(x, baseY, scale, color, phase) {
-    const pulse = 0.72 + (Math.sin(elapsedTime * 1.1 + phase) + 1) * 0.14;
+    const pulse = 0.72 + (Math.sin(visualTime * 1.1 + phase) + 1) * 0.14;
     context.save();
     context.translate(x, baseY);
     context.scale(scale, scale);
@@ -3356,7 +3835,7 @@
   }
 
   function drawMushroomCoral(x, baseY, scale, color, phase) {
-    const pulse = 0.8 + (Math.sin(elapsedTime * 1.55 + phase) + 1) * 0.12;
+    const pulse = 0.8 + (Math.sin(visualTime * 1.55 + phase) + 1) * 0.12;
     context.save();
     context.translate(x, baseY);
     context.scale(scale, scale);
@@ -3383,12 +3862,57 @@
     context.restore();
   }
 
-  function drawParticles() {
+  function drawParticles(theme) {
     context.save();
     for (const particle of particles) {
-      const shimmer = 0.75 + Math.sin(elapsedTime * 1.8 + particle.phase) * 0.25;
+      const shimmer = 0.75 + Math.sin(visualTime * 1.8 + particle.phase) * 0.25;
       context.globalAlpha = particle.alpha * shimmer;
-      context.fillStyle = "#c5ffff";
+      context.fillStyle = theme.particle;
+      context.beginPath();
+      context.arc(particle.x, particle.y, particle.radius, 0, Math.PI * 2);
+      context.fill();
+    }
+    context.restore();
+  }
+
+  function drawBubbles(theme) {
+    context.save();
+    context.lineWidth = 1;
+    for (const bubble of bubbles) {
+      const shimmer = 0.86 + Math.sin(visualTime * 0.9 + bubble.phase) * 0.14;
+      context.globalAlpha = bubble.alpha * shimmer;
+      context.strokeStyle = theme.particle;
+      context.shadowColor = theme.current;
+      context.shadowBlur = 4;
+      context.beginPath();
+      context.arc(bubble.x, bubble.y, bubble.radius, 0, Math.PI * 2);
+      context.stroke();
+      context.shadowBlur = 0;
+      context.globalAlpha *= 0.55;
+      context.beginPath();
+      context.arc(
+        bubble.x - bubble.radius * 0.3,
+        bubble.y - bubble.radius * 0.34,
+        0.8,
+        0,
+        Math.PI * 2,
+      );
+      context.fillStyle = "#ffffff";
+      context.fill();
+    }
+    context.restore();
+  }
+
+  function drawEffectParticles() {
+    context.save();
+    for (const particle of effectParticles) {
+      if (!particle.active) {
+        continue;
+      }
+      context.globalAlpha = Math.min(1, particle.life / particle.lifetime);
+      context.fillStyle = particle.color;
+      context.shadowColor = particle.color;
+      context.shadowBlur = 8;
       context.beginPath();
       context.arc(particle.x, particle.y, particle.radius, 0, Math.PI * 2);
       context.fill();
@@ -3454,7 +3978,9 @@
 
     try {
       update(deltaTime);
-      render();
+      if (gameState.currentScreen !== SCREEN_STATES.PAUSED) {
+        render();
+      }
       window.reefHud?.update();
       if (frameLoopStarted) {
         requestAnimationFrame(gameLoop);

@@ -23,7 +23,13 @@ next one. Progress and preferences are saved in the browser.
 
 - Five distinct, progressively challenging levels with sequential unlocks and
   replay support.
-- Canvas-rendered underwater environment, energy nodes, rails, and barriers.
+- Layered, level-specific Canvas scenery, energy nodes, rails, and barriers:
+  bright reef light, electrical currents, pressure-depth rings, tidal flows,
+  and a dramatic final-sector atmosphere.
+- Cached reef backdrops, bioluminescent coral and node lighting, drifting
+  bubbles, and pooled connection/completion particles.
+- Subtle level-introduction transitions and environmental motion that respects
+  the operating system's reduced-motion preference.
 - Node selection and constrained dragging with rail endpoints that follow.
 - Charge matching and reserve requirements in later levels.
 - Pressure regulation, sterilization progress, timers, and tidal barriers.
@@ -44,8 +50,9 @@ next one. Progress and preferences are saved in the browser.
 - Responsive 1280×720 logical canvas scaling.
 - Saved 100%, 90%, and 80% display-scale preferences without changing the
   logical game resolution.
-- Optional synthesized ambient audio and sound effects, enabled after the first
-  user interaction and controlled by saved sound, music, and volume settings.
+- Synthesized underwater ambience and event-based bubble, connection,
+  achievement, completion, and victory cues. Audio starts only after user
+  interaction and follows saved sound, music, and volume settings.
 - Local browser save data for level progression, difficulty, daily challenge,
   achievements, level ratings, statistics, audio preferences, and display
   scale.
@@ -167,7 +174,8 @@ No deployment was initiated as part of this preparation.
 ## Future improvements
 
 - Add focused automated regression tests for progression and level objectives.
-- Add optional, properly licensed music or authored audio assets if desired.
+- Add optional, properly licensed authored music or field recordings if
+  desired.
 - Extend keyboard-only gameplay beyond node selection and pause controls.
 - Add additional visual settings while retaining the lightweight static setup.
 

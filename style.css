@@ -940,6 +940,7 @@ input:focus-visible,
 .mission-result-overlay[data-result="victory"] .mission-result-sigil {
   border-color: rgba(202, 162, 255, 0.75);
   color: #d3b4ff;
+  animation: victory-sigil 2.8s ease-in-out infinite;
 }
 
 .mission-result-kicker {
@@ -2330,6 +2331,18 @@ input:focus-visible,
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+@keyframes victory-sigil {
+  0%,
+  100% {
+    transform: scale(1);
+    box-shadow: inset 0 0 14px rgba(89, 246, 224, 0.14), 0 0 20px rgba(164, 119, 255, 0.2);
+  }
+  50% {
+    transform: scale(1.08);
+    box-shadow: inset 0 0 18px rgba(202, 162, 255, 0.2), 0 0 28px rgba(164, 119, 255, 0.42);
   }
 }
 
