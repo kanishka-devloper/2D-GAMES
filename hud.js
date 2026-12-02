@@ -57,6 +57,10 @@
     resultKicker: document.getElementById("missionResultKicker"),
     resultTitle: document.getElementById("missionResultTitle"),
     resultMessage: document.getElementById("missionResultMessage"),
+    resultCompletionStatus: document.getElementById("missionCompletionStatus"),
+    resultCompletionLevels: document.querySelectorAll(
+      "#missionCompletionStatus [data-completion-level]",
+    ),
     resultScore: document.getElementById("missionResultScore"),
     resultPrimary: document.getElementById("missionResultPrimary"),
     notifications: document.getElementById("gameNotifications"),
@@ -518,6 +522,24 @@
     const visible = isComplete || isGameOver || isVictory;
     const level = getCurrentLevel();
     elements.resultOverlay.hidden = !visible;
+    const allLevelsCompleted =
+      isVictory &&
+      game.levels.every((candidate) =>
+        game.state.completedLevels.includes(candidate.id),
+      );
+    elements.resultCompletionStatus.hidden = !allLevelsCompleted;
+    if (isVictory) {
+      for (const indicator of elements.resultCompletionLevels) {
+        const completed = game.state.completedLevels.includes(
+          Number(indicator.dataset.completionLevel),
+        );
+        indicator.classList.toggle("is-complete", completed);
+        indicator.setAttribute(
+          "aria-label",
+          `Level ${indicator.dataset.completionLevel} ${completed ? "completed" : "incomplete"}`,
+        );
+      }
+    }
     if (!visible || !level) {
       return;
     }
@@ -716,6 +738,8 @@
   document.querySelector(".game-hud").addEventListener("click", (event) => {
     const button = event.target.closest("[data-action]");
     if (button) {
+      game.activateAudio();
+      game.playAudioCue("ui");
       handleAction(button.dataset.action, button);
     }
   });
@@ -723,11 +747,15 @@
   elements.levelCards.addEventListener("click", (event) => {
     const card = event.target.closest(".level-card");
     if (card) {
+      game.activateAudio();
+      game.playAudioCue("ui");
       handleAction("select-level", card);
     }
   });
 
   elements.levelSelect.addEventListener("change", () => {
+    game.activateAudio();
+    game.playAudioCue("ui");
     const levelId = Number(elements.levelSelect.value);
     if (!game.startLevel(levelId)) {
       elements.levelSelect.value = String(game.state.currentLevel);
@@ -735,6 +763,7 @@
   });
 
   elements.masterVolume.addEventListener("input", () => {
+    game.activateAudio();
     game.setMasterVolume(Number(elements.masterVolume.value) / 100, false);
   });
   elements.masterVolume.addEventListener("change", () => {

@@ -20,6 +20,40 @@
     GREEN: { color: "#66ffc0" },
     GOLD: { color: "#ffd36a" },
   });
+  const AUDIO_CUES = Object.freeze({
+    ui: [{ frequency: 720, endFrequency: 560, duration: 0.045, volume: 0.035 }],
+    connect: [
+      { frequency: 420, endFrequency: 560, duration: 0.12, volume: 0.055 },
+      {
+        frequency: 620,
+        endFrequency: 780,
+        duration: 0.16,
+        delay: 0.09,
+        volume: 0.045,
+      },
+    ],
+    disconnect: [
+      { frequency: 520, endFrequency: 310, duration: 0.16, volume: 0.045 },
+    ],
+    invalid: [
+      { frequency: 260, endFrequency: 180, duration: 0.12, volume: 0.04 },
+      {
+        frequency: 190,
+        endFrequency: 140,
+        duration: 0.15,
+        delay: 0.08,
+        volume: 0.035,
+      },
+    ],
+    complete: [
+      { frequency: 523.25, duration: 0.18, volume: 0.045 },
+      { frequency: 659.25, duration: 0.18, delay: 0.12, volume: 0.045 },
+      { frequency: 783.99, duration: 0.3, delay: 0.24, volume: 0.05 },
+    ],
+    failure: [
+      { frequency: 240, endFrequency: 110, duration: 0.42, volume: 0.05 },
+    ],
+  });
   const ALL_CHARGE_TYPES = Object.keys(CHARGE_PALETTE);
   const SAVE_KEY = "bioluminescentReefSave";
   const SCREEN_STATES = Object.freeze({
@@ -77,6 +111,12 @@
   let invalidHighlightTime = 0;
   let bestScore = 0;
   let frameLoopStarted = false;
+  let audioContext = null;
+  let masterAudioGain = null;
+  let musicAudioGain = null;
+  let soundEffectsGain = null;
+  let musicOscillators = [];
+  let audioUnavailableWarningShown = false;
 
   function initGame() {
     if (frameLoopStarted) {
@@ -362,6 +402,166 @@
     }
   }
 
+  function applyMasterVolume() {
+    if (!audioContext || !masterAudioGain) {
+      return;
+    }
+
+    masterAudioGain.gain.setTargetAtTime(
+      gameState.masterVolume,
+      audioContext.currentTime,
+      0.035,
+    );
+  }
+
+  function startAmbientMusic() {
+    if (
+      !audioContext ||
+      !musicAudioGain ||
+      audioContext.state !== "running" ||
+      !gameState.musicEnabled ||
+      musicOscillators.length > 0
+    ) {
+      return;
+    }
+
+    const now = audioContext.currentTime;
+    musicAudioGain.gain.cancelScheduledValues(now);
+    musicAudioGain.gain.setTargetAtTime(0.065, now, 0.8);
+
+    for (const [frequency, waveform, volume] of [
+      [110, "sine", 0.18],
+      [164.81, "triangle", 0.12],
+      [220, "sine", 0.08],
+    ]) {
+      const oscillator = audioContext.createOscillator();
+      const voiceGain = audioContext.createGain();
+      oscillator.type = waveform;
+      oscillator.frequency.value = frequency;
+      voiceGain.gain.value = volume;
+      oscillator.connect(voiceGain);
+      voiceGain.connect(musicAudioGain);
+      oscillator.onended = () => {
+        oscillator.disconnect();
+        voiceGain.disconnect();
+      };
+      oscillator.start(now);
+      musicOscillators.push(oscillator);
+    }
+
+    const swell = audioContext.createOscillator();
+    const swellGain = audioContext.createGain();
+    swell.frequency.value = 0.09;
+    swellGain.gain.value = 0.018;
+    swell.connect(swellGain);
+    swellGain.connect(musicAudioGain.gain);
+    swell.onended = () => {
+      swell.disconnect();
+      swellGain.disconnect();
+    };
+    swell.start(now);
+    musicOscillators.push(swell);
+  }
+
+  function stopAmbientMusic() {
+    if (!audioContext || !musicAudioGain || musicOscillators.length === 0) {
+      return;
+    }
+
+    const now = audioContext.currentTime;
+    musicAudioGain.gain.cancelScheduledValues(now);
+    musicAudioGain.gain.setTargetAtTime(0, now, 0.045);
+    const oscillators = musicOscillators;
+    musicOscillators = [];
+    for (const oscillator of oscillators) {
+      oscillator.stop(now + 0.18);
+    }
+  }
+
+  function activateAudio() {
+    const AudioContextConstructor =
+      window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextConstructor) {
+      if (!audioUnavailableWarningShown) {
+        console.warn("Web Audio is unavailable; audio settings remain saved.");
+        audioUnavailableWarningShown = true;
+      }
+      return false;
+    }
+
+    try {
+      if (!audioContext) {
+        audioContext = new AudioContextConstructor();
+        masterAudioGain = audioContext.createGain();
+        musicAudioGain = audioContext.createGain();
+        soundEffectsGain = audioContext.createGain();
+        musicAudioGain.connect(masterAudioGain);
+        soundEffectsGain.connect(masterAudioGain);
+        masterAudioGain.connect(audioContext.destination);
+        applyMasterVolume();
+      }
+
+      if (audioContext.state !== "running") {
+        audioContext
+          .resume()
+          .then(() => {
+            if (gameState.musicEnabled) {
+              startAmbientMusic();
+            }
+          })
+          .catch((error) => {
+            console.warn("Unable to resume game audio.", error);
+          });
+      } else if (gameState.musicEnabled) {
+        startAmbientMusic();
+      }
+      return true;
+    } catch (error) {
+      console.warn("Unable to initialize game audio.", error);
+      return false;
+    }
+  }
+
+  function playAudioCue(cueName) {
+    if (
+      !gameState.soundEnabled ||
+      !audioContext ||
+      audioContext.state !== "running" ||
+      !soundEffectsGain
+    ) {
+      return false;
+    }
+
+    const notes = AUDIO_CUES[cueName];
+    if (!notes) {
+      return false;
+    }
+
+    for (const note of notes) {
+      const oscillator = audioContext.createOscillator();
+      const noteGain = audioContext.createGain();
+      const start = audioContext.currentTime + (note.delay || 0);
+      const end = start + note.duration;
+      oscillator.type = "sine";
+      oscillator.frequency.setValueAtTime(note.frequency, start);
+      if (note.endFrequency) {
+        oscillator.frequency.exponentialRampToValueAtTime(note.endFrequency, end);
+      }
+      noteGain.gain.setValueAtTime(0.0001, start);
+      noteGain.gain.exponentialRampToValueAtTime(note.volume, start + 0.012);
+      noteGain.gain.exponentialRampToValueAtTime(0.0001, end);
+      oscillator.connect(noteGain);
+      noteGain.connect(soundEffectsGain);
+      oscillator.onended = () => {
+        oscillator.disconnect();
+        noteGain.disconnect();
+      };
+      oscillator.start(start);
+      oscillator.stop(end + 0.01);
+    }
+    return true;
+  }
+
   function startLevel(levelId) {
     if (!gameState.unlockedLevels.includes(levelId)) {
       return false;
@@ -418,6 +618,13 @@
     }
 
     gameState.musicEnabled = enabled;
+    if (enabled) {
+      if (audioContext?.state === "running") {
+        startAmbientMusic();
+      }
+    } else {
+      stopAmbientMusic();
+    }
     saveGameData();
     return true;
   }
@@ -428,6 +635,7 @@
     }
 
     gameState.masterVolume = Math.min(1, Math.max(0, volume));
+    applyMasterVolume();
     if (persist) {
       saveGameData();
     }
@@ -503,6 +711,7 @@
       return false;
     }
 
+    playAudioCue("complete");
     if (!gameState.completedLevels.includes(gameState.currentLevel)) {
       gameState.completedLevels.push(gameState.currentLevel);
       gameState.completedLevels.sort((a, b) => a - b);
@@ -601,10 +810,15 @@
     const frameTime = Math.min(safeDelta, MAX_DELTA_TIME);
     elapsedTime += frameTime;
 
+    let poweredPath = [];
     if (gameState.currentScreen === SCREEN_STATES.PLAYING && gameState.isRunning) {
       const level = LEVEL_CONFIGS[gameState.currentLevel - 1];
       gameState.levelElapsedTime += frameTime;
       updateTidalBarriers();
+      const requirements = level.completionRequirements;
+      if (requirements.sourceTargetPath || requirements.pressureRange) {
+        poweredPath = getPoweredNodePath();
+      }
 
       if (level.timerEnabled) {
         gameState.timer = Math.max(0, gameState.timer - frameTime);
@@ -638,9 +852,9 @@
     }
 
     if (gameState.currentScreen === SCREEN_STATES.PLAYING && gameState.isRunning) {
-      updatePressureMechanic(frameTime);
+      updatePressureMechanic(frameTime, poweredPath);
       if (gameState.currentScreen === SCREEN_STATES.PLAYING && gameState.isRunning) {
-        updateSterilization(frameTime);
+        updateSterilization(frameTime, poweredPath);
       }
     }
 
@@ -661,8 +875,8 @@
 
     const previousNode = new Map([[source.id, null]]);
     const queue = [source.id];
-    while (queue.length > 0) {
-      const currentId = queue.shift();
+    for (let queueIndex = 0; queueIndex < queue.length; queueIndex += 1) {
+      const currentId = queue[queueIndex];
       if (currentId === target.id) {
         const path = [];
         for (let nodeId = currentId; nodeId !== null; nodeId = previousNode.get(nodeId)) {
@@ -702,7 +916,7 @@
     );
   }
 
-  function isNetworkReadyForSterilization() {
+  function isNetworkReadyForSterilization(poweredPath) {
     const level = getCurrentLevelConfiguration();
     const requirements = level.completionRequirements;
     if (gameState.activeConnections < requirements.requiredConnections) {
@@ -718,8 +932,7 @@
       return false;
     }
 
-    const path = getPoweredNodePath();
-    if (requirements.sourceTargetPath && path.length === 0) {
+    if (requirements.sourceTargetPath && poweredPath.length === 0) {
       gameState.networkStatus = currentBarriers.some((barrier) => !barrier.open)
         ? "WAITING FOR TIDE"
         : "COMPLETE THE ROUTE";
@@ -728,7 +941,7 @@
 
     if (
       requirements.pressureRange &&
-      (!path.some((nodeId) => currentNodes.find((node) => node.id === nodeId)?.type === "regulator") ||
+      (!poweredPath.some((nodeId) => currentNodes.find((node) => node.id === nodeId)?.type === "regulator") ||
         !isPressureWithinRange(level))
     ) {
       gameState.networkStatus = "STABILIZE PRESSURE";
@@ -747,7 +960,10 @@
   function isLevelObjectiveComplete() {
     const level = getCurrentLevelConfiguration();
     const requirements = level.completionRequirements;
-    const path = getPoweredNodePath();
+    const path =
+      requirements.sourceTargetPath || requirements.pressureRange
+        ? getPoweredNodePath()
+        : [];
     return (
       gameState.activeConnections >= requirements.requiredConnections &&
       (requirements.minimumChargeReserve === undefined ||
@@ -761,14 +977,13 @@
     );
   }
 
-  function updatePressureMechanic(deltaTime) {
+  function updatePressureMechanic(deltaTime, path) {
     const level = getCurrentLevelConfiguration();
     const requirements = level.completionRequirements;
     if (!requirements.pressureRange) {
       return;
     }
 
-    const path = getPoweredNodePath();
     const regulatorOnline = path.some(
       (nodeId) => currentNodes.find((node) => node.id === nodeId)?.type === "regulator",
     );
@@ -801,8 +1016,8 @@
     }
   }
 
-  function updateSterilization(deltaTime) {
-    if (!isNetworkReadyForSterilization()) {
+  function updateSterilization(deltaTime, poweredPath) {
+    if (!isNetworkReadyForSterilization(poweredPath)) {
       return;
     }
 
@@ -826,6 +1041,7 @@
       return false;
     }
 
+    playAudioCue("failure");
     gameState.currentScreen = SCREEN_STATES.GAME_OVER;
     gameState.isRunning = false;
     gameState.isPaused = false;
@@ -1090,6 +1306,7 @@
     }
 
     if (rail.blocked) {
+      playAudioCue("invalid");
       window.reefHud?.notify("barrier-warning", "Tidal gate closed. Wait for the opening.");
       return false;
     }
@@ -1109,6 +1326,7 @@
         startNode.type !== "filter" &&
         endNode.type !== "filter")
     ) {
+      playAudioCue("invalid");
       invalidNodeIds = new Set([startNodeId, endNodeId]);
       invalidHighlightTime = 0.9;
       window.reefHud?.notify(
@@ -1122,6 +1340,7 @@
       gameState.chargeReserve !== null &&
       gameState.chargeReserve < rail.chargeCost
     ) {
+      playAudioCue("invalid");
       window.reefHud?.notify("charge-conflict", "Not enough charge reserve for this rail.");
       return false;
     }
@@ -1138,6 +1357,7 @@
       connectedRailCount(startNodeId) >= connectionLimit ||
       connectedRailCount(endNodeId) >= connectionLimit
     ) {
+      playAudioCue("invalid");
       window.reefHud?.notify(
         "invalid-movement",
         "Connection limit reached. Disconnect another rail before continuing.",
@@ -1148,6 +1368,7 @@
     rail.active = true;
     rail.energyFlow = !rail.blocked;
     rail.activationEffect = 0.9;
+    playAudioCue("connect");
     if (gameState.chargeReserve !== null) {
       gameState.chargeReserve -= rail.chargeCost;
     }
@@ -1179,6 +1400,7 @@
     rail.active = false;
     rail.energyFlow = false;
     rail.activationEffect = 0;
+    playAudioCue("disconnect");
     if (gameState.chargeReserve !== null) {
       gameState.chargeReserve = Math.min(
         gameState.maxChargeReserve,
@@ -1202,6 +1424,7 @@
   }
 
   function reportInvalidConnection(startNodeId, endNodeId, message) {
+    playAudioCue("invalid");
     invalidNodeIds = new Set([startNodeId, endNodeId]);
     invalidHighlightTime = 0.9;
     gameState.connectionStartNodeId = startNodeId;
@@ -1256,6 +1479,7 @@
       return;
     }
 
+    activateAudio();
     const position = getCanvasPosition(event.clientX, event.clientY);
     if (!position) {
       return;
@@ -2549,6 +2773,8 @@
     setSoundEnabled,
     setMusicEnabled,
     setMasterVolume,
+    activateAudio,
+    playAudioCue,
     resetProgress,
     getBestScore: () => bestScore,
   };

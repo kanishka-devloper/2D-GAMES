@@ -775,6 +775,50 @@ select:focus-visible {
   line-height: 1.5;
 }
 
+.mission-completion-status {
+  display: grid;
+  justify-items: center;
+  gap: 7px;
+  margin-top: 2px;
+}
+
+.mission-completion-status[hidden] {
+  display: none;
+}
+
+.completion-levels {
+  display: flex;
+  gap: 6px;
+}
+
+.completion-levels span {
+  width: 29px;
+  height: 25px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(195, 162, 255, 0.62);
+  border-radius: 5px;
+  background: rgba(136, 91, 205, 0.17);
+  color: #dfcaff;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  box-shadow: 0 0 10px rgba(170, 127, 245, 0.13);
+}
+
+.completion-levels span:not(.is-complete) {
+  border-color: rgba(122, 148, 166, 0.3);
+  background: rgba(54, 72, 92, 0.15);
+  color: #718b9b;
+  box-shadow: none;
+}
+
+.mission-completion-status strong {
+  color: #cbb0ff;
+  font-size: 8px;
+  letter-spacing: 0.15em;
+}
+
 .mission-result-score {
   min-width: 130px;
   display: grid;
@@ -1017,6 +1061,10 @@ select:focus-visible {
 .gameplay-hud[hidden],
 .app-screen[hidden] {
   display: none !important;
+}
+
+.gameplay-hud:not([hidden]) {
+  animation: screen-arrive 280ms ease both;
 }
 
 .app-screen {
