@@ -1,0 +1,15 @@
+# Operating system files
+.DS_Store
+Thumbs.db
+
+# Local secrets
+.env
+.env.*
+!.env.example
+
+# Dependencies, logs, and generated test output
+node_modules/
+*.log
+coverage/
+playwright-report/
+test-results/

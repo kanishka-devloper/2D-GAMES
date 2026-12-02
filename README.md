@@ -1,0 +1,147 @@
+# Bioluminescent Reef: Autoclave Network Control
+
+A self-contained, five-level underwater network puzzle built with HTML5 Canvas
+and vanilla JavaScript. Route energy through the reef, stabilize the autoclave,
+and restore the network before time or pressure runs out.
+
+## Project overview
+
+The player connects energy nodes along predefined rails, then keeps the
+network's objective conditions satisfied while sterilization progresses.
+Later sectors add charge matching, pressure regulation, countdowns, and tidal
+gates. The game runs directly in a modern browser and does not need a build step
+or third-party libraries.
+
+## Objective
+
+Complete the mission shown in the HUD for each sector. Create valid node
+connections, preserve charge where required, keep pressure within its safe
+range, and time routes through moving gates. Completing a sector unlocks the
+next one. Progress and preferences are saved in the browser.
+
+## Features
+
+- Five distinct, progressively challenging levels with sequential unlocks and
+  replay support.
+- Canvas-rendered underwater environment, energy nodes, rails, and barriers.
+- Node selection and constrained dragging with rail endpoints that follow.
+- Charge matching and reserve requirements in later levels.
+- Pressure regulation, sterilization progress, timers, and tidal barriers.
+- Main menu, level select, instructions, settings, pause, and victory screens.
+- Responsive 1280×720 logical canvas scaling.
+- Optional synthesized ambient audio and sound effects, enabled after the first
+  user interaction and controlled by saved sound, music, and volume settings.
+- Local browser save data for progress, best score, and audio preferences.
+
+## Levels
+
+| Level | Name | Challenge |
+| --- | --- | --- |
+| 1 | Reef Awakening | Learn basic energy-node connections. |
+| 2 | Charged Currents | Match charge types and preserve the charge reserve. |
+| 3 | Pressure Depths | Route through the regulator and sterilize before time expires. |
+| 4 | Tidal Barriers | Time connections around moving gates. |
+| 5 | The Final Autoclave | Combine charge, pressure, timing, and network-routing challenges. |
+
+## Technologies
+
+- HTML5 and the Canvas 2D API
+- CSS3
+- Vanilla JavaScript
+- Web Audio API
+- `localStorage`
+
+## Project structure
+
+```text
+.
+├── .gitignore
+├── README.md
+├── index.html
+├── style.css
+├── game.js
+├── hud.js
+├── level-config.js
+└── assets/
+    ├── images/
+    │   └── favicon.svg
+    ├── sounds/
+    │   └── .gitkeep
+    └── sprites/
+        └── .gitkeep
+```
+
+The sounds and sprites folders are placeholders. The only image asset is the
+original SVG favicon; reef graphics are drawn by Canvas code, and audio is
+synthesized in the browser.
+
+## Installation
+
+There are no package dependencies to install. Clone the repository:
+
+```sh
+git clone https://github.com/kanishka-devloper/2D-GAMES.git
+cd 2D-GAMES
+```
+
+## Run locally
+
+From the project root, start a static web server:
+
+```sh
+python3 -m http.server 8000
+```
+
+Open [http://localhost:8000](http://localhost:8000) in a modern browser. You
+can also open `index.html` directly, but a local server more closely matches
+deployment. Audio begins only after a click or other user interaction.
+
+## Gameplay controls
+
+1. Choose **Play Game** to start the first available sector, or open **Level
+   Select** to replay an unlocked sector.
+2. Click two nodes to attempt a connection. Connections are limited to the
+   rails configured for the current level.
+3. Click the endpoints of an active connection again to disconnect it.
+4. Drag nodes to reposition them within the playable area. Invalid moves are
+   rejected.
+5. Follow the objective and telemetry panels. Depending on the sector, match
+   charges, manage pressure and reserve, watch the timer, or wait for gates.
+6. Use **Pause Dive** to pause, and use **Settings** to adjust audio or reset
+   saved progression.
+
+Progress is stored per browser and site origin. A local save does not
+automatically carry over to the GitHub Pages origin.
+
+## GitHub Pages deployment
+
+This is a static site: `index.html` is at the repository root, all referenced
+files use relative paths, and no build step is required. It is compatible with
+GitHub Pages using the root of the `main` branch:
+
+1. On GitHub, open the repository's **Settings → Pages**.
+2. Under **Build and deployment**, choose **Deploy from a branch**.
+3. Select branch `main` and folder `/(root)`, then save.
+4. Wait for the Pages deployment to finish and open the URL GitHub reports.
+5. Verify the game loads, level progression works, and the browser console has
+   no errors.
+
+Expected URL for this repository, **not yet verified as live**:
+`https://kanishka-devloper.github.io/2D-GAMES/`
+
+No deployment was initiated as part of this preparation.
+
+## Future improvements
+
+- Add focused automated regression tests for progression and level objectives.
+- Add optional, properly licensed music or authored audio assets if desired.
+- Expand keyboard-only gameplay and accessibility testing.
+- Add additional visual settings while retaining the lightweight static setup.
+
+## Credits and asset acknowledgements
+
+No third-party image, sprite, sound, or font assets are currently bundled. The
+underwater visuals are rendered with Canvas and CSS; ambient audio and effects
+are synthesized with the Web Audio API. No external libraries are used. A
+distribution license has not been selected for this project; add an appropriate
+`LICENSE` file before granting reuse rights.
