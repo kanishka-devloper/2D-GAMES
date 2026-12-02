@@ -37,8 +37,10 @@
     bestScoreValue: document.getElementById("bestScoreValue"),
     nodeId: document.getElementById("nodeId"),
     nodeCharge: document.getElementById("nodeCharge"),
+    nodeEnergy: document.getElementById("nodeEnergy"),
     nodeConnection: document.getElementById("nodeConnection"),
     nodeFlow: document.getElementById("nodeFlow"),
+    nodeSelection: document.getElementById("nodeSelection"),
     pauseOverlay: document.getElementById("pauseOverlay"),
     notifications: document.getElementById("gameNotifications"),
   };
@@ -324,8 +326,10 @@
     if (!selected) {
       setText(elements.nodeId, "NONE");
       setText(elements.nodeCharge, "—");
+      setText(elements.nodeEnergy, "—");
       setText(elements.nodeConnection, "NO NODE SELECTED");
       setText(elements.nodeFlow, "STANDBY");
+      setText(elements.nodeSelection, "NO NODE SELECTED");
       return;
     }
 
@@ -337,9 +341,17 @@
       typeof selected === "object" &&
       (selected.connected === true || selected.isConnected === true);
     const charge =
-      typeof selected === "object" && selected.charge
-        ? selected.charge
+      typeof selected === "object" && (selected.chargeType || selected.charge)
+        ? selected.chargeType || selected.charge
         : node?.charge || "unknown";
+    const energyLevel =
+      typeof selected === "object" && Number.isFinite(selected.energyLevel)
+        ? `${Math.round(selected.energyLevel * 100)}%`
+        : "—";
+    const selectionStatus =
+      typeof selected === "string" || selected.selected === true
+        ? "SELECTED"
+        : "ACTIVE";
     const connectionStatus =
       typeof selected === "object" && selected.connectionStatus
         ? selected.connectionStatus
@@ -355,8 +367,10 @@
 
     setText(elements.nodeId, nodeId || "UNKNOWN");
     setText(elements.nodeCharge, String(charge).toUpperCase());
+    setText(elements.nodeEnergy, energyLevel);
     setText(elements.nodeConnection, String(connectionStatus).toUpperCase());
     setText(elements.nodeFlow, String(energyFlow).toUpperCase());
+    setText(elements.nodeSelection, selectionStatus);
   }
 
   function updateControls() {

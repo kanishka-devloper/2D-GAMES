@@ -5,6 +5,13 @@
   const HEIGHT = 720;
   const MAX_DELTA_TIME = 0.05;
   const PARTICLE_COUNT = 72;
+  const NODE_COUNTS = [8, 10, 12, 14, 16];
+  const CHARGE_PALETTE = Object.freeze({
+    CYAN: { color: "#53f5ff" },
+    PURPLE: { color: "#c27bff" },
+    GREEN: { color: "#66ffc0" },
+    GOLD: { color: "#ffd36a" },
+  });
   const SAVE_KEY = "bioluminescentReefSave";
   const SCREEN_STATES = Object.freeze({
     MAIN_MENU: "MAIN_MENU",
@@ -42,6 +49,8 @@
   let previousFrameTime = 0;
   let elapsedTime = 0;
   let particles = [];
+  let currentNodes = [];
+  let hoveredNodeId = null;
   let bestScore = 0;
   let frameLoopStarted = false;
 
@@ -62,6 +71,7 @@
         throw new Error("A 2D Canvas rendering context is not available.");
       }
 
+      registerNodeInput();
       const savedData = readSaveData();
       gameState.unlockedLevels = savedData.unlockedLevels;
       gameState.completedLevels = savedData.completedLevels;
@@ -103,6 +113,32 @@
         !level.completionRequirements
       ) {
         throw new Error(`Level ${level.id} is missing required configuration.`);
+      }
+
+      const nodes = level.nodeConfiguration.nodes;
+      if (!Array.isArray(nodes) || nodes.length !== NODE_COUNTS[level.id - 1]) {
+        throw new Error(
+          `Level ${level.id} must configure ${NODE_COUNTS[level.id - 1]} nodes.`,
+        );
+      }
+
+      const nodeIds = new Set();
+      for (const node of nodes) {
+        const chargeType = String(node.chargeType || node.charge || "").toUpperCase();
+        if (
+          !node.id ||
+          nodeIds.has(node.id) ||
+          !Number.isFinite(node.x) ||
+          !Number.isFinite(node.y) ||
+          node.x < 260 ||
+          node.x > WIDTH - 260 ||
+          node.y < 160 ||
+          node.y > HEIGHT - 80 ||
+          !CHARGE_PALETTE[chargeType]
+        ) {
+          throw new Error(`Level ${level.id} contains an invalid node configuration.`);
+        }
+        nodeIds.add(node.id);
       }
     }
   }
@@ -212,6 +248,9 @@
     gameState.pressure = level.initialPressure;
     gameState.sterilizationProgress = 0;
     gameState.selectedNode = null;
+    currentNodes = level.nodeConfiguration.nodes.map(createNode);
+    hoveredNodeId = null;
+    canvas.style.cursor = "default";
     gameState.isRunning = true;
     gameState.isPaused = false;
     gameState.gameOver = false;
@@ -252,6 +291,11 @@
     gameState.pressure = firstLevel.initialPressure;
     gameState.sterilizationProgress = 0;
     gameState.selectedNode = null;
+    currentNodes = [];
+    hoveredNodeId = null;
+    if (canvas) {
+      canvas.style.cursor = "default";
+    }
     gameState.isRunning = false;
     gameState.isPaused = false;
     gameState.gameOver = false;
@@ -333,6 +377,10 @@
     gameState.currentScreen = screen;
     gameState.isRunning = false;
     gameState.isPaused = false;
+    hoveredNodeId = null;
+    if (canvas) {
+      canvas.style.cursor = "default";
+    }
     return true;
   }
 
@@ -395,6 +443,113 @@
     }
   }
 
+  function createNode(configuration, index = 0) {
+    const chargeType = String(
+      configuration.chargeType || configuration.charge || "CYAN",
+    ).toUpperCase();
+    const palette = CHARGE_PALETTE[chargeType];
+    if (!palette) {
+      throw new Error(`Unsupported node charge type: ${chargeType}`);
+    }
+
+    return {
+      id: configuration.id,
+      x: configuration.x,
+      y: configuration.y,
+      radius: Number.isFinite(configuration.radius) ? configuration.radius : 23,
+      chargeType,
+      color: palette.color,
+      selected: false,
+      connected: configuration.connected === true,
+      active: configuration.active !== false,
+      energyLevel: Number.isFinite(configuration.energyLevel)
+        ? Math.min(1, Math.max(0, configuration.energyLevel))
+        : 0.65,
+      previousPosition: { x: configuration.x, y: configuration.y },
+      pulsePhase: index * 0.83,
+    };
+  }
+
+  function registerNodeInput() {
+    const stage = canvas.closest(".game-stage");
+    canvas.addEventListener("click", handleNodeClick);
+    stage?.addEventListener("pointermove", handleNodePointerMove);
+    stage?.addEventListener("pointerleave", clearNodeHover);
+  }
+
+  function getCanvasPosition(clientX, clientY) {
+    const bounds = canvas.getBoundingClientRect();
+    if (!bounds.width || !bounds.height) {
+      return null;
+    }
+
+    return {
+      x: ((clientX - bounds.left) / bounds.width) * canvas.width,
+      y: ((clientY - bounds.top) / bounds.height) * canvas.height,
+    };
+  }
+
+  function findNodeAtPosition(position) {
+    for (let index = currentNodes.length - 1; index >= 0; index -= 1) {
+      const node = currentNodes[index];
+      const dx = position.x - node.x;
+      const dy = position.y - node.y;
+      const hitRadius = node.radius + 7;
+      if (dx * dx + dy * dy <= hitRadius * hitRadius) {
+        return node;
+      }
+    }
+    return null;
+  }
+
+  function handleNodeClick(event) {
+    if (
+      event.button !== 0 ||
+      gameState.currentScreen !== SCREEN_STATES.PLAYING ||
+      !gameState.isRunning
+    ) {
+      return;
+    }
+
+    const position = getCanvasPosition(event.clientX, event.clientY);
+    if (position) {
+      selectNodeAtPosition(position.x, position.y);
+    }
+  }
+
+  function selectNodeAtPosition(x, y) {
+    if (gameState.currentScreen !== SCREEN_STATES.PLAYING || !gameState.isRunning) {
+      return false;
+    }
+
+    const node = findNodeAtPosition({ x, y });
+    for (const candidate of currentNodes) {
+      candidate.selected = candidate === node;
+    }
+    gameState.selectedNode = node;
+    window.reefHud?.update();
+    return true;
+  }
+
+  function handleNodePointerMove(event) {
+    if (gameState.currentScreen !== SCREEN_STATES.PLAYING || !gameState.isRunning) {
+      clearNodeHover();
+      return;
+    }
+
+    const position = getCanvasPosition(event.clientX, event.clientY);
+    const node = position ? findNodeAtPosition(position) : null;
+    hoveredNodeId = node ? node.id : null;
+    canvas.style.cursor = node ? "pointer" : "default";
+  }
+
+  function clearNodeHover() {
+    hoveredNodeId = null;
+    if (canvas) {
+      canvas.style.cursor = "default";
+    }
+  }
+
   function render() {
     drawOceanBackground();
     drawLightRays();
@@ -403,7 +558,161 @@
     drawSeaPlants();
     drawCoralFormations();
     drawParticles();
+    if (
+      gameState.currentScreen === SCREEN_STATES.PLAYING ||
+      gameState.currentScreen === SCREEN_STATES.PAUSED
+    ) {
+      drawEnergyNodes();
+    }
     drawTitle();
+  }
+
+  function drawEnergyNodes() {
+    for (const node of currentNodes) {
+      drawEnergyNode(node);
+    }
+  }
+
+  function drawEnergyNode(node) {
+    const pulse = 0.5 + Math.sin(elapsedTime * 2.2 + node.pulsePhase) * 0.5;
+    const selected = node.selected;
+    const hovered = hoveredNodeId === node.id;
+    const radius = node.radius;
+
+    context.save();
+    context.translate(node.x, node.y);
+    context.globalAlpha = node.active ? 1 : 0.55;
+
+    context.shadowColor = node.color;
+    context.shadowBlur = (selected ? 24 : hovered ? 19 : 12) + pulse * 4;
+    const body = context.createRadialGradient(
+      -radius * 0.28,
+      -radius * 0.32,
+      1,
+      0,
+      0,
+      radius,
+    );
+    body.addColorStop(0, "#e5ffff");
+    body.addColorStop(0.16, node.color);
+    body.addColorStop(0.56, "#0b4054");
+    body.addColorStop(1, "#041629");
+    context.fillStyle = body;
+    context.beginPath();
+    context.arc(0, 0, radius, 0, Math.PI * 2);
+    context.fill();
+
+    context.shadowBlur = 0;
+    context.strokeStyle = node.color;
+    context.lineWidth = selected || hovered ? 2.5 : 1.5;
+    context.beginPath();
+    context.arc(0, 0, radius + 3 + pulse * 1.5, 0, Math.PI * 2);
+    context.stroke();
+
+    if (selected) {
+      context.save();
+      context.rotate(-elapsedTime * 0.35);
+      context.setLineDash([4, 4]);
+      context.lineWidth = 1.5;
+      context.globalAlpha = 0.85;
+      context.beginPath();
+      context.arc(0, 0, radius + 9 + pulse * 2, 0, Math.PI * 2);
+      context.stroke();
+      context.restore();
+    } else if (hovered) {
+      context.globalAlpha = 0.7;
+      context.lineWidth = 1.5;
+      context.beginPath();
+      context.arc(0, 0, radius + 8, 0, Math.PI * 2);
+      context.stroke();
+    }
+
+    context.globalAlpha = node.active ? 1 : 0.55;
+    drawChargeGlyph(node);
+    drawNodeEnergy(node);
+
+    context.shadowBlur = 0;
+    context.globalAlpha = 0.95;
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    context.fillStyle = node.color;
+    context.font = "700 8px Arial, Helvetica, sans-serif";
+    context.fillText(node.chargeType, 0, -radius - 13, 88);
+    context.fillStyle = "#d6faff";
+    context.font = "700 9px Arial, Helvetica, sans-serif";
+    context.fillText(String(node.id).toUpperCase(), 0, radius + 15, 108);
+    context.restore();
+  }
+
+  function drawChargeGlyph(node) {
+    const size = node.radius * 0.31;
+    context.save();
+    context.strokeStyle = node.color;
+    context.fillStyle = node.color;
+    context.lineWidth = 1.8;
+    context.shadowColor = node.color;
+    context.shadowBlur = 7;
+
+    if (node.chargeType === "CYAN") {
+      context.beginPath();
+      context.arc(0, -2, size * 0.72, 0, Math.PI * 2);
+      context.stroke();
+      context.beginPath();
+      context.moveTo(-size * 0.45, size * 0.52);
+      context.lineTo(size * 0.45, size * 0.52);
+      context.stroke();
+    } else if (node.chargeType === "PURPLE") {
+      context.beginPath();
+      context.moveTo(0, -size);
+      context.lineTo(size * 0.75, 0);
+      context.lineTo(0, size);
+      context.lineTo(-size * 0.75, 0);
+      context.closePath();
+      context.fill();
+      context.fillStyle = "#fff";
+      context.beginPath();
+      context.arc(0, 0, 1.5, 0, Math.PI * 2);
+      context.fill();
+    } else if (node.chargeType === "GREEN") {
+      context.beginPath();
+      context.moveTo(0, -size);
+      context.lineTo(size * 0.9, size * 0.72);
+      context.lineTo(-size * 0.9, size * 0.72);
+      context.closePath();
+      context.stroke();
+      context.beginPath();
+      context.arc(0, 1, size * 0.24, 0, Math.PI * 2);
+      context.fill();
+    } else {
+      context.beginPath();
+      for (let point = 0; point < 8; point += 1) {
+        const angle = (point * Math.PI) / 4 - Math.PI / 2;
+        const pointRadius = point % 2 === 0 ? size : size * 0.42;
+        const x = Math.cos(angle) * pointRadius;
+        const y = Math.sin(angle) * pointRadius;
+        if (point === 0) {
+          context.moveTo(x, y);
+        } else {
+          context.lineTo(x, y);
+        }
+      }
+      context.closePath();
+      context.fill();
+    }
+    context.restore();
+  }
+
+  function drawNodeEnergy(node) {
+    const segmentCount = 5;
+    const filledSegments = Math.round(node.energyLevel * segmentCount);
+    context.save();
+    context.shadowBlur = 0;
+    for (let segment = 0; segment < segmentCount; segment += 1) {
+      context.globalAlpha = segment < filledSegments ? 0.95 : 0.24;
+      context.fillStyle = segment < filledSegments ? node.color : "#a8d7dc";
+      context.fillRect(-8 + segment * 4, node.radius * 0.49, 2.5, 2);
+    }
+    context.restore();
   }
 
   function createParticles() {
