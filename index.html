@@ -53,6 +53,7 @@
                   <span id="levelName">Reef Awakening</span>
                   <span id="levelDifficulty" class="difficulty-badge">BEGINNER</span>
                   <span id="activeModeBadge" class="mode-badge">NORMAL</span>
+                  <span id="adaptiveSupportStatus" class="adaptive-support-badge" hidden></span>
                 </div>
                 <label class="sr-only" for="levelSelect">Choose an unlocked level</label>
                 <select id="levelSelect" aria-label="Choose an unlocked level"></select>
@@ -187,6 +188,7 @@
                 <div><dt>DESTINATION</dt><dd id="connectionDestination">—</dd></div>
                 <div><dt>NETWORK STATUS</dt><dd id="networkStatus">STANDBY</dd></div>
                 <div><dt>MISSION OBJECTIVE</dt><dd id="missionObjective">—</dd></div>
+                <div><dt>OPTIONAL CHALLENGE</dt><dd id="optionalChallengeStatus">—</dd></div>
                 <div><dt>CHARGE RESERVE</dt><dd id="chargeReserve">—</dd></div>
                 <div><dt>TIDE GATES</dt><dd id="barrierStatus">—</dd></div>
                 <div><dt>CONNECTION COMBO</dt><dd id="comboStatus">0×</dd></div>
@@ -364,6 +366,11 @@
                 <span>OBJECTIVE</span>
                 <strong id="dailyChallengeObjective"></strong>
               </div>
+              <div class="daily-challenge-objective">
+                <span>OPTIONAL BONUS</span>
+                <strong id="dailyChallengeBonus"></strong>
+              </div>
+              <p id="dailyChallengeLayout" class="daily-challenge-layout"></p>
               <p id="dailyChallengeRecord" class="daily-challenge-record"></p>
               <button
                 id="dailyChallengeStart"
@@ -492,6 +499,19 @@
                 </select>
               </div>
               <div class="settings-row">
+                <div><h3>Adaptive assistance</h3><p>Offers bounded timer or hint support between dives after repeated failures or slower clears. Your selected mode never changes.</p></div>
+                <button
+                  id="adaptiveDifficultyToggle"
+                  class="preference-toggle"
+                  type="button"
+                  data-action="toggle-adaptive"
+                  data-adaptive-toggle
+                  aria-pressed="true"
+                >
+                  ADAPTIVE ON
+                </button>
+              </div>
+              <div class="settings-row">
                 <div><h3>Display scale</h3><p>Scale the 1280 × 720 game view to fit your screen</p></div>
                 <label class="sr-only" for="displayScale">Display scale</label>
                 <select id="displayScale" aria-label="Display scale">
@@ -585,6 +605,12 @@
                   <article class="progress-metric"><span>HINTS USED</span><strong id="statTotalHints">0</strong></article>
                   <article class="progress-metric"><span>STARS EARNED</span><strong id="statTotalStars">0</strong></article>
                   <article class="progress-metric"><span>DAILY CHALLENGES COMPLETED</span><strong id="statDailyCompletions">0</strong></article>
+                  <article class="progress-metric"><span>AVERAGE CLEAR TIME</span><strong id="statAverageCompletionTime">00:00</strong></article>
+                  <article class="progress-metric"><span>CAMPAIGN SUCCESS RATE</span><strong id="statSuccessRate">0%</strong></article>
+                  <article class="progress-metric"><span>FAILED ATTEMPTS</span><strong id="statFailedAttempts">0</strong></article>
+                  <article class="progress-metric"><span>LOW-HINT CLEAR RATE</span><strong id="statHintEfficiency">0%</strong></article>
+                  <article class="progress-metric"><span>CHALLENGE BONUSES</span><strong id="statChallengeCompletions">0</strong></article>
+                  <article class="progress-metric"><span>INVALID CONNECTIONS</span><strong id="statInvalidConnections">0</strong></article>
                 </div>
               </section>
               <section class="level-performance" aria-labelledby="levelPerformanceTitle">

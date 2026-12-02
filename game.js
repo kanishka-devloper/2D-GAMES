@@ -224,6 +224,13 @@
     NORMAL: { timerMultiplier: 1, hintLimit: 2, reserveBonus: 0 },
     HARD: { timerMultiplier: 0.85, hintLimit: 1, reserveBonus: -1 },
   });
+  const DAILY_CHALLENGES = Object.freeze([
+    { id: "clean-routing", title: "Clean Routing", reward: 150 },
+    { id: "no-hints", title: "Unaided Dive", reward: 150 },
+    { id: "efficient-routing", title: "Efficient Network", reward: 150 },
+    { id: "swift-stabilization", title: "Swift Stabilization", reward: 150 },
+    { id: "charge-conservation", title: "Charge Conservation", reward: 150 },
+  ]);
   const SCREEN_STATES = Object.freeze({
     MAIN_MENU: "MAIN_MENU",
     LEVEL_SELECT: "LEVEL_SELECT",
@@ -269,7 +276,17 @@
     isVictory: false,
     difficultyMode: "NORMAL",
     activeDifficultyMode: "NORMAL",
+    adaptiveDifficultyEnabled: true,
+    activeAdaptiveTier: 0,
+    activeAdaptiveTimerPercent: 0,
+    activeAdaptiveHintBonus: 0,
+    activeHintLimit: 2,
     activeMode: "CAMPAIGN",
+    activePuzzleVariant: "STANDARD",
+    activeChallenge: null,
+    activeChallengeResult: null,
+    invalidConnectionsThisLevel: 0,
+    currentAttemptRecorded: false,
     hintsUsedThisLevel: 0,
     comboCount: 0,
     earnedStars: 0,
@@ -311,6 +328,14 @@
   let backgroundCacheLevel = 0;
   let levelTransitionAnimation = null;
   let levelHeadingAnimation = null;
+  let environmentPulse = 0;
+  let nearCompletionNotified = false;
+  let invalidFeedbackCount = 0;
+  let lastInvalidFeedbackKey = "";
+  let lastInvalidFeedbackAttempt = 0;
+  let invalidFeedbackAt = 0;
+  let hintedRailIds = new Set();
+  const validatedPuzzleLevels = new Set();
   const railPointScratch = { x: 0, y: 0 };
   const reducedMotionPreference =
     typeof window.matchMedia === "function"
@@ -345,6 +370,7 @@
       gameState.displayScale = savedData.displayScale;
       gameState.achievements = savedData.achievements;
       gameState.difficultyMode = savedData.difficultyMode;
+      gameState.adaptiveDifficultyEnabled = savedData.adaptiveDifficultyEnabled;
       gameState.statistics = savedData.statistics;
       gameState.dailyChallengeCompletions =
         savedData.dailyChallengeCompletions;
@@ -530,16 +556,200 @@
           throw new Error(`Level ${level.id} contains invalid rail path metadata.`);
         }
       }
+
+      if (!hasValidPuzzleSolution(level)) {
+        throw new Error(
+          `Level ${level.id} has no valid solution under its configured rules.`,
+        );
+      }
+      validatedPuzzleLevels.add(level.id);
     }
+  }
+
+  function hasValidPuzzleSolution(level) {
+    const nodes = new Map(
+      level.nodeConfiguration.nodes.map((node) => [
+        node.id,
+        {
+          ...node,
+          chargeType: String(node.chargeType || node.charge || "CYAN").toUpperCase(),
+        },
+      ]),
+    );
+    const requirements = level.completionRequirements;
+    const connections = level.railConfiguration.connections;
+    const maxConnections =
+      level.railConfiguration.maxConnectionsPerNode ?? Number.POSITIVE_INFINITY;
+    const minimumReserve = requirements.minimumChargeReserve ?? 0;
+    const hardReserve =
+      Number.isFinite(level.chargeReserve)
+        ? level.chargeReserve - (level.id === 5 ? 1 : 0)
+        : Number.POSITIVE_INFINITY;
+    const validConnections = connections.filter(
+      ([startId, endId]) => {
+        const start = nodes.get(startId);
+        const end = nodes.get(endId);
+        const pathOptions =
+          level.railConfiguration.paths?.[`${startId}|${endId}`] || {};
+        const allowed = pathOptions.allowedChargeTypes || ALL_CHARGE_TYPES;
+        return (
+          allowed.includes(start.chargeType) &&
+          allowed.includes(end.chargeType) &&
+          (!requirements.matchingChargeOnly ||
+            start.chargeType === end.chargeType ||
+            start.type === "filter" ||
+            end.type === "filter")
+        );
+      },
+    );
+    const requiredCount = requirements.requiredConnections;
+    if (validConnections.length < requiredCount) {
+      return false;
+    }
+
+    if (
+      requirements.barriersMustBeOpen &&
+      !level.barrierConfiguration.barriers.every(
+        (barrier) =>
+          ((barrier.phaseOffset || 0) % barrier.period) < barrier.openDuration,
+      )
+    ) {
+      return false;
+    }
+
+    function satisfiesRoute(selectedConnections) {
+      if (!requirements.sourceTargetPath && !requirements.pressureRange) {
+        return true;
+      }
+      const source = [...nodes.values()].find((node) => node.type === "source");
+      const target = [...nodes.values()].find((node) => node.type === "target");
+      if (!source || !target) {
+        return false;
+      }
+      const adjacency = new Map([...nodes.keys()].map((id) => [id, []]));
+      for (const [startId, endId] of selectedConnections) {
+        adjacency.get(startId).push(endId);
+        adjacency.get(endId).push(startId);
+      }
+
+      const queue = [
+        {
+          nodeId: source.id,
+          hasRegulator: source.type === "regulator",
+          visitedNodes: new Set([source.id]),
+        },
+      ];
+      for (let cursor = 0; cursor < queue.length; cursor += 1) {
+        const current = queue[cursor];
+        if (
+          current.nodeId === target.id &&
+          (!requirements.pressureRange || current.hasRegulator)
+        ) {
+          return true;
+        }
+        for (const nextId of adjacency.get(current.nodeId)) {
+          if (current.visitedNodes.has(nextId)) {
+            continue;
+          }
+          const next = nodes.get(nextId);
+          const hasRegulator =
+            current.hasRegulator || next.type === "regulator";
+          const visitedNodes = new Set(current.visitedNodes);
+          visitedNodes.add(nextId);
+          queue.push({ nodeId: nextId, hasRegulator, visitedNodes });
+        }
+      }
+      return false;
+    }
+
+    function chooseConnections(startIndex, selected, degrees, cost) {
+      if (selected.length === requiredCount) {
+        return (
+          hardReserve - cost >= minimumReserve &&
+          satisfiesRoute(selected)
+        );
+      }
+      if (validConnections.length - startIndex < requiredCount - selected.length) {
+        return false;
+      }
+
+      for (
+        let index = startIndex;
+        index <= validConnections.length - (requiredCount - selected.length);
+        index += 1
+      ) {
+        const connection = validConnections[index];
+        const [startId, endId] = connection;
+        const startDegree = degrees.get(startId) || 0;
+        const endDegree = degrees.get(endId) || 0;
+        if (startDegree >= maxConnections || endDegree >= maxConnections) {
+          continue;
+        }
+
+        const pathOptions =
+          level.railConfiguration.paths?.[`${startId}|${endId}`] || {};
+        const chargeCost =
+          Number.isFinite(pathOptions.chargeCost) && pathOptions.chargeCost > 0
+            ? pathOptions.chargeCost
+            : 1;
+        if (
+          hardReserve - (cost + chargeCost) < minimumReserve
+        ) {
+          continue;
+        }
+
+        selected.push(connection);
+        degrees.set(startId, startDegree + 1);
+        degrees.set(endId, endDegree + 1);
+        if (
+          chooseConnections(
+            index + 1,
+            selected,
+            degrees,
+            cost + chargeCost,
+          )
+        ) {
+          return true;
+        }
+        selected.pop();
+        degrees.set(startId, startDegree);
+        degrees.set(endId, endDegree);
+      }
+      return false;
+    }
+
+    return chooseConnections(0, [], new Map(), 0);
   }
 
   function createEmptyStatistics() {
     return {
       totalLevelsCompleted: 0,
       totalAttempts: 0,
+      failedAttempts: 0,
       totalSuccessfulConnections: 0,
       totalHintsUsed: 0,
       totalStarsEarned: 0,
+      totalCompletionTime: 0,
+      totalLowHintCompletions: 0,
+      totalInvalidConnections: 0,
+      totalChallengesCompleted: 0,
+      performanceByLevel: Object.fromEntries(
+        LEVEL_CONFIGS.map((level) => [
+          level.id,
+          {
+            attempts: 0,
+            completions: 0,
+            failures: 0,
+            consecutiveFailures: 0,
+            totalCompletionTime: 0,
+            totalHintsUsed: 0,
+            totalInvalidConnections: 0,
+            lowHintCompletions: 0,
+            bestCompletionTime: null,
+            bestStars: 0,
+          },
+        ]),
+      ),
       bestPerformanceByLevel: {},
     };
   }
@@ -569,11 +779,47 @@
       seed = Math.imul(seed ^ character.charCodeAt(0), 16777619) >>> 0;
     }
 
+    const levelId = (seed % LEVEL_CONFIGS.length) + 1;
+    const level = LEVEL_CONFIGS.find((configuration) => configuration.id === levelId);
+    const availableChallenges = DAILY_CHALLENGES.filter(
+      (challenge) =>
+        challenge.id !== "charge-conservation" ||
+        Number.isFinite(level.chargeReserve),
+    );
+    const selectedChallenge =
+      availableChallenges[(seed >>> 4) % availableChallenges.length];
+
     return {
       date: dateKey,
       seed,
-      levelId: (seed % LEVEL_CONFIGS.length) + 1,
+      levelId,
+      challengeId: selectedChallenge.id,
+      challengeTitle: selectedChallenge.title,
+      challengeObjective: getOptionalChallengeObjective(
+        selectedChallenge.id,
+        level,
+      ),
+      challengeReward: selectedChallenge.reward,
+      layoutVariant: getPuzzleLayoutVariant(seed),
     };
+  }
+
+  function getOptionalChallengeObjective(challengeId, level) {
+    const requiredConnections = level.completionRequirements.requiredConnections;
+    switch (challengeId) {
+      case "clean-routing":
+        return "Complete the dive without an invalid connection.";
+      case "no-hints":
+        return "Complete the dive without requesting a hint.";
+      case "efficient-routing":
+        return `Use exactly ${requiredConnections} connections.`;
+      case "swift-stabilization":
+        return `Stabilize the network within ${level.timerEnabled ? Math.round(level.timeLimit * 0.85) : 90} seconds.`;
+      case "charge-conservation":
+        return "Use only mission-required rails and preserve charge above the mission minimum.";
+      default:
+        return "Complete the sector objective.";
+    }
   }
 
   function createDailyChallengeRecord(dateKey) {
@@ -585,7 +831,10 @@
     return {
       ...definition,
       completed: false,
+      challengeCompleted: false,
+      challengeRewardClaimed: false,
       attempts: 0,
+      failures: 0,
       hintsUsed: 0,
       bestScore: 0,
       bestStars: 0,
@@ -610,9 +859,16 @@
       ...challenge,
       completed: saved.completed === true,
       attempts: safeCount(saved.attempts),
+      failures: safeCount(saved.failures),
       hintsUsed: safeCount(saved.hintsUsed),
       bestScore: safeCount(saved.bestScore),
       bestStars: Math.min(3, safeCount(saved.bestStars)),
+      challengeCompleted:
+        saved.challengeId === challenge.challengeId &&
+        saved.challengeCompleted === true,
+      challengeRewardClaimed:
+        saved.challengeId === challenge.challengeId &&
+        saved.challengeRewardClaimed === true,
     };
   }
 
@@ -628,9 +884,22 @@
       !Array.isArray(statistics.bestPerformanceByLevel)
         ? statistics.bestPerformanceByLevel
         : {};
+    const savedLevelStatistics =
+      statistics.performanceByLevel &&
+      typeof statistics.performanceByLevel === "object" &&
+      !Array.isArray(statistics.performanceByLevel)
+        ? statistics.performanceByLevel
+        : {};
+    const safeCount = (value, fallback = 0) =>
+      Number.isSafeInteger(value) && value >= 0 ? value : fallback;
+    const safeDuration = (value) =>
+      Number.isFinite(value) && value >= 0 ? value : 0;
+    const performanceByLevel = {};
 
     for (const level of LEVEL_CONFIGS) {
       const performance = savedPerformance[level.id];
+      const levelStatistics = savedLevelStatistics[level.id];
+      const legacyCompletion = completedLevels.includes(level.id) ? 1 : 0;
       if (
         performance &&
         typeof performance === "object" &&
@@ -649,6 +918,7 @@
             performance.timeRemaining >= 0
               ? performance.timeRemaining
               : 0,
+          elapsedTime: safeDuration(performance.elapsedTime),
           hintsUsed:
             Number.isSafeInteger(performance.hintsUsed) &&
             performance.hintsUsed >= 0
@@ -666,30 +936,70 @@
           stars: 1,
           score: 0,
           timeRemaining: 0,
+          elapsedTime: 0,
           hintsUsed: 0,
           difficultyMode: "NORMAL",
         };
       }
+
+      performanceByLevel[level.id] = {
+        attempts: safeCount(
+          levelStatistics?.attempts,
+          legacyCompletion,
+        ),
+        completions: safeCount(
+          levelStatistics?.completions,
+          legacyCompletion,
+        ),
+        failures: safeCount(levelStatistics?.failures),
+        consecutiveFailures: Math.min(
+          3,
+          safeCount(levelStatistics?.consecutiveFailures),
+        ),
+        totalCompletionTime: safeDuration(
+          levelStatistics?.totalCompletionTime,
+        ),
+        totalHintsUsed: safeCount(levelStatistics?.totalHintsUsed),
+        totalInvalidConnections: safeCount(
+          levelStatistics?.totalInvalidConnections,
+        ),
+        lowHintCompletions: safeCount(
+          levelStatistics?.lowHintCompletions,
+        ),
+        bestCompletionTime:
+          Number.isFinite(levelStatistics?.bestCompletionTime) &&
+          levelStatistics.bestCompletionTime >= 0
+            ? levelStatistics.bestCompletionTime
+            : null,
+        bestStars: Math.min(3, safeCount(levelStatistics?.bestStars)),
+      };
     }
 
     const totalStarsEarned = Object.values(bestPerformanceByLevel).reduce(
       (total, performance) => total + performance.stars,
       0,
     );
-    const safeCount = (value, fallback = 0) =>
-      Number.isSafeInteger(value) && value >= 0 ? value : fallback;
-
     return {
       totalLevelsCompleted: safeCount(
         statistics.totalLevelsCompleted,
         completedLevels.length,
       ),
       totalAttempts: safeCount(statistics.totalAttempts),
+      failedAttempts: safeCount(statistics.failedAttempts),
       totalSuccessfulConnections: safeCount(
         statistics.totalSuccessfulConnections,
       ),
       totalHintsUsed: safeCount(statistics.totalHintsUsed),
       totalStarsEarned: safeCount(statistics.totalStarsEarned, totalStarsEarned),
+      totalCompletionTime: safeDuration(statistics.totalCompletionTime),
+      totalLowHintCompletions: safeCount(
+        statistics.totalLowHintCompletions,
+      ),
+      totalInvalidConnections: safeCount(statistics.totalInvalidConnections),
+      totalChallengesCompleted: safeCount(
+        statistics.totalChallengesCompleted,
+      ),
+      performanceByLevel,
       bestPerformanceByLevel,
     };
   }
@@ -706,6 +1016,7 @@
       masterVolume: 0.7,
       displayScale: 1,
       difficultyMode: "NORMAL",
+      adaptiveDifficultyEnabled: true,
       statistics: createEmptyStatistics(),
       dailyChallengeCompletions: 0,
       dailyChallenge: createDailyChallengeRecord(today),
@@ -782,6 +1093,10 @@
         difficultyMode: Object.hasOwn(DIFFICULTY_MODIFIERS, saved.difficultyMode)
           ? saved.difficultyMode
           : "NORMAL",
+        adaptiveDifficultyEnabled:
+          typeof saved.adaptiveDifficultyEnabled === "boolean"
+            ? saved.adaptiveDifficultyEnabled
+            : true,
         statistics,
         dailyChallengeCompletions:
           Number.isSafeInteger(saved.dailyChallengeCompletions) &&
@@ -810,6 +1125,7 @@
           masterVolume: gameState.masterVolume,
           displayScale: gameState.displayScale,
           difficultyMode: gameState.difficultyMode,
+          adaptiveDifficultyEnabled: gameState.adaptiveDifficultyEnabled,
           statistics: gameState.statistics,
           dailyChallengeCompletions:
             gameState.dailyChallengeCompletions,
@@ -1066,26 +1382,196 @@
     return loadLevel(levelId);
   }
 
+  function getAdaptiveSupportTier(levelId) {
+    if (!gameState.adaptiveDifficultyEnabled) {
+      return 0;
+    }
+
+    const levelStats =
+      gameState.statistics.performanceByLevel[levelId] || {};
+    let tier = Math.min(3, levelStats.consecutiveFailures || 0);
+    const previousLevel = LEVEL_CONFIGS.find(
+      (level) => level.id === levelId - 1,
+    );
+    if (!previousLevel) {
+      return tier;
+    }
+
+    const previousStats =
+      gameState.statistics.performanceByLevel[previousLevel.id] || {};
+    const previousBest =
+      gameState.statistics.bestPerformanceByLevel[previousLevel.id];
+    if (previousStats.consecutiveFailures > 0) {
+      tier = Math.max(tier, Math.min(2, previousStats.consecutiveFailures));
+    }
+    if (
+      previousBest &&
+      (previousBest.hintsUsed >=
+        DIFFICULTY_MODIFIERS[previousBest.difficultyMode].hintLimit ||
+        previousBest.elapsedTime >
+          (previousLevel.timerEnabled ? previousLevel.timeLimit * 0.75 : 90))
+    ) {
+      tier = Math.max(tier, 1);
+    }
+    return Math.min(3, tier);
+  }
+
   function getDifficultySettings(level) {
-    const modifiers = DIFFICULTY_MODIFIERS[gameState.difficultyMode];
+    const mode = gameState.activeDifficultyMode;
+    const modifiers = DIFFICULTY_MODIFIERS[mode];
+    const tier = getAdaptiveSupportTier(level.id);
+    const timerBonusPerTier =
+      mode === "EASY" ? 0.03 : mode === "NORMAL" ? 0.05 : 0.025;
+    const timerBonus = level.timerEnabled
+      ? Math.min(mode === "HARD" ? 0.075 : 0.15, tier * timerBonusPerTier)
+      : 0;
+    const hintBonus = mode !== "HARD" && tier >= 2 ? 1 : 0;
     const baseReserve = Number.isFinite(level.chargeReserve)
       ? level.chargeReserve
       : null;
     const reserveAdjustment =
       baseReserve === null ||
-      (gameState.difficultyMode === "HARD" && level.id !== 5)
+      (mode === "HARD" && level.id !== 5)
         ? 0
         : modifiers.reserveBonus;
 
+    gameState.activeAdaptiveTier = tier;
+    gameState.activeAdaptiveTimerPercent = Math.round(timerBonus * 100);
+    gameState.activeAdaptiveHintBonus = hintBonus;
+    gameState.activeHintLimit = modifiers.hintLimit + hintBonus;
     return {
       timer: level.timerEnabled
-        ? Math.round(level.timeLimit * modifiers.timerMultiplier)
+        ? Math.round(
+            level.timeLimit * modifiers.timerMultiplier * (1 + timerBonus),
+          )
         : level.timeLimit,
+      hintLimit: gameState.activeHintLimit,
       reserve:
         baseReserve === null
           ? null
           : Math.max(0, baseReserve + reserveAdjustment),
     };
+  }
+
+  function createSeededPuzzleVariant(level, seed) {
+    if (!validatedPuzzleLevels.has(level.id)) {
+      throw new Error(`Level ${level.id} has not passed solution validation.`);
+    }
+
+    const orientation = (seed >>> 0) & 3;
+    const mirrorHorizontal = (orientation & 1) === 1;
+    const mirrorVertical = (orientation & 2) === 2;
+    const transformX = (x) => (mirrorHorizontal ? WIDTH - x : x);
+    const transformY = (y) => (mirrorVertical ? HEIGHT + 20 - y : y);
+    const variant = {
+      ...level,
+      layoutVariant: getPuzzleLayoutVariant(seed),
+      nodeConfiguration: {
+        ...level.nodeConfiguration,
+        nodes: level.nodeConfiguration.nodes.map((node) => ({
+          ...node,
+          x: transformX(node.x),
+          y: transformY(node.y),
+        })),
+      },
+      railConfiguration: {
+        ...level.railConfiguration,
+        connections: level.railConfiguration.connections.map((connection) => [
+          ...connection,
+        ]),
+        paths: Object.fromEntries(
+          Object.entries(level.railConfiguration.paths || {}).map(
+            ([key, path]) => [
+              key,
+              {
+                ...path,
+                ...(path.controlPoint
+                  ? {
+                      controlPoint: {
+                        ...path.controlPoint,
+                        x: transformX(path.controlPoint.x),
+                        y: transformY(path.controlPoint.y),
+                      },
+                    }
+                  : {}),
+              },
+            ],
+          ),
+        ),
+      },
+    };
+
+    if (
+      !isValidPuzzleVariant(
+        level,
+        variant,
+        mirrorHorizontal,
+        mirrorVertical,
+      )
+    ) {
+      throw new Error(`Generated layout for level ${level.id} is invalid.`);
+    }
+    return variant;
+  }
+
+  function getPuzzleLayoutVariant(seed) {
+    return ["STANDARD", "MIRRORED", "VERTICAL FLIP", "ROTATED"][
+      (seed >>> 0) & 3
+    ];
+  }
+
+  function isValidPuzzleVariant(
+    base,
+    variant,
+    mirrorHorizontal,
+    mirrorVertical,
+  ) {
+    if (
+      base.id !== variant.id ||
+      base.completionRequirements !== variant.completionRequirements ||
+      base.railConfiguration.connections.length !==
+        variant.railConfiguration.connections.length ||
+      base.nodeConfiguration.nodes.length !== variant.nodeConfiguration.nodes.length
+    ) {
+      return false;
+    }
+
+    const baseNodes = new Map(
+      base.nodeConfiguration.nodes.map((node) => [node.id, node]),
+    );
+    for (const node of variant.nodeConfiguration.nodes) {
+      const original = baseNodes.get(node.id);
+      if (
+        !original ||
+        node.type !== original.type ||
+        String(node.chargeType || node.charge).toUpperCase() !==
+          String(original.chargeType || original.charge).toUpperCase() ||
+        node.x !==
+          (mirrorHorizontal ? WIDTH - original.x : original.x) ||
+        node.y !==
+          (mirrorVertical ? HEIGHT + 20 - original.y : original.y) ||
+        node.x < 260 ||
+        node.x > WIDTH - 260 ||
+        node.y < 160 ||
+        node.y > HEIGHT - 80
+      ) {
+        return false;
+      }
+    }
+
+    return base.railConfiguration.connections.every(
+      (connection, index) =>
+        connection[0] === variant.railConfiguration.connections[index][0] &&
+        connection[1] === variant.railConfiguration.connections[index][1],
+    );
+  }
+
+  function generatePuzzleVariation(levelId, seed) {
+    const level = LEVEL_CONFIGS.find((candidate) => candidate.id === levelId);
+    if (!level || !Number.isSafeInteger(seed) || seed < 0) {
+      return null;
+    }
+    return createSeededPuzzleVariant(level, seed);
   }
 
   function animateLevelTransition() {
@@ -1146,10 +1632,36 @@
         return false;
       }
     }
+    if (
+      gameState.activeMode === "CAMPAIGN" &&
+      !gameState.currentAttemptRecorded &&
+      [SCREEN_STATES.PLAYING, SCREEN_STATES.PAUSED].includes(
+        gameState.currentScreen,
+      )
+    ) {
+      recordCampaignFailure();
+    }
 
+    const challenge =
+      mode === "DAILY" ? gameState.dailyChallenge : null;
+    const activeLevel = challenge
+      ? createSeededPuzzleVariant(level, challenge.seed)
+      : level;
     gameState.currentLevel = level.id;
     gameState.activeMode = mode;
     gameState.activeDifficultyMode = gameState.difficultyMode;
+    gameState.activeChallenge = challenge
+      ? {
+          id: challenge.challengeId,
+          title: challenge.challengeTitle,
+          objective: challenge.challengeObjective,
+          reward: challenge.challengeReward,
+        }
+      : null;
+    gameState.activeChallengeResult = null;
+    gameState.activePuzzleVariant =
+      activeLevel.layoutVariant || "STANDARD";
+    gameState.currentAttemptRecorded = false;
     gameState.currentScreen = SCREEN_STATES.PLAYING;
     gameState.score = 0;
     const difficulty = getDifficultySettings(level);
@@ -1162,12 +1674,13 @@
     gameState.maxChargeReserve = difficulty.reserve;
     gameState.chargeReserve = gameState.maxChargeReserve;
     gameState.hintsUsedThisLevel = 0;
+    gameState.invalidConnectionsThisLevel = 0;
     gameState.comboCount = 0;
     gameState.earnedStars = 0;
     gameState.selectedNode = null;
-    currentNodes = level.nodeConfiguration.nodes.map(createNode);
-    currentRails = createLevelRails(level, currentNodes);
-    currentBarriers = createLevelBarriers(level, currentRails);
+    currentNodes = activeLevel.nodeConfiguration.nodes.map(createNode);
+    currentRails = createLevelRails(activeLevel, currentNodes);
+    currentBarriers = createLevelBarriers(activeLevel, currentRails);
     if (backgroundCacheLevel !== level.id) {
       refreshBackgroundCache();
     }
@@ -1187,6 +1700,13 @@
     invalidNodeIds.clear();
     invalidHighlightTime = 0;
     hoveredNodeId = null;
+    environmentPulse = 0;
+    nearCompletionNotified = false;
+    invalidFeedbackCount = 0;
+    lastInvalidFeedbackKey = "";
+    lastInvalidFeedbackAttempt = 0;
+    invalidFeedbackAt = 0;
+    hintedRailIds = new Set();
     canvas.style.cursor = "default";
     gameState.isRunning = true;
     gameState.isPaused = false;
@@ -1196,11 +1716,29 @@
       gameState.dailyChallenge.attempts += 1;
     } else {
       gameState.statistics.totalAttempts += 1;
+      gameState.statistics.performanceByLevel[level.id].attempts += 1;
     }
     saveGameData();
     requestAnimationFrame(() => canvas.focus({ preventScroll: true }));
     animateLevelTransition();
     window.reefHud?.notify("level-guidance", level.objective, 4500);
+    if (gameState.activeAdaptiveTier > 0) {
+      const adjustments = [
+        gameState.activeAdaptiveTimerPercent > 0
+          ? `+${gameState.activeAdaptiveTimerPercent}% time`
+          : "",
+        gameState.activeAdaptiveHintBonus > 0
+          ? `+${gameState.activeAdaptiveHintBonus} hint`
+          : "",
+      ].filter(Boolean);
+      if (adjustments.length > 0) {
+        window.reefHud?.notify(
+          "adaptive-support",
+          `Adaptive support: ${adjustments.join(", ")}. ${gameState.activeDifficultyMode} mode remains selected.`,
+          4500,
+        );
+      }
+    }
     return true;
   }
 
@@ -1210,75 +1748,204 @@
     }
 
     gameState.difficultyMode = mode;
+    gameState.activeHintLimit = DIFFICULTY_MODIFIERS[mode].hintLimit;
     saveGameData();
     return true;
   }
 
-  function getContextualHint() {
-    const level = LEVEL_CONFIGS[gameState.currentLevel - 1];
-    const requirements = level.completionRequirements;
-    const hints = [];
-    const source = currentNodes.find((node) => node.type === "source");
-    const regulator = currentNodes.find(
-      (node) => node.type === "regulator" || node.type === "filter",
-    );
-    const target = currentNodes.find((node) => node.type === "target");
-    const closedBarrier = currentBarriers.find((barrier) => !barrier.open);
+  function setAdaptiveDifficultyEnabled(enabled) {
+    if (typeof enabled !== "boolean") {
+      return false;
+    }
+    gameState.adaptiveDifficultyEnabled = enabled;
+    saveGameData();
+    window.reefHud?.update();
+    return true;
+  }
 
-    if (closedBarrier) {
-      hints.push(
-        `Tidal gate ${closedBarrier.id} is closed. Wait for its OPEN indicator before using its rail.`,
-      );
+  function isHintConnectionEligible(
+    rail,
+    level,
+    allowClosedGate = false,
+    plannedDegrees = new Map(),
+  ) {
+    if (rail.baseBlocked || (rail.blocked && !allowClosedGate)) {
+      return false;
     }
-    if (requirements.matchingChargeOnly) {
-      hints.push(
-        `Match charge types on the route; ${gameState.chargeReserve} reserve unit(s) remain.`,
-      );
+
+    const start = currentNodes.find((node) => node.id === rail.startNodeId);
+    const end = currentNodes.find((node) => node.id === rail.endNodeId);
+    if (!start || !end) {
+      return false;
     }
-    if (requirements.pressureRange && regulator) {
-      hints.push(
-        `Keep ${regulator.id} on the powered route to help hold pressure in the safe range.`,
-      );
+    if (rail.active) {
+      return true;
     }
+
     if (
-      source &&
-      gameState.activeConnections < requirements.requiredConnections
+      !rail.allowedChargeTypes.includes(start.chargeType) ||
+      !rail.allowedChargeTypes.includes(end.chargeType) ||
+      (level.completionRequirements.matchingChargeOnly &&
+        start.chargeType !== end.chargeType &&
+        start.type !== "filter" &&
+        end.type !== "filter") ||
+      (gameState.chargeReserve !== null &&
+        gameState.chargeReserve < rail.chargeCost)
     ) {
-      const nextRail = currentRails.find(
-        (rail) =>
-          !rail.active &&
-          !rail.blocked &&
-          (rail.startNodeId === source.id || rail.endNodeId === source.id),
-      );
-      if (nextRail) {
-        const nextNodeId =
-          nextRail.startNodeId === source.id
-            ? nextRail.endNodeId
-            : nextRail.startNodeId;
-        hints.push(
-          `Begin at ${source.id}; its available rail leads to ${nextNodeId}.`,
-        );
-      } else if (target) {
-        hints.push(
-          `Build a continuous route from ${source.id} to ${target.id} using only the drawn rails.`,
-        );
+      return false;
+    }
+
+    const connectionLimit =
+      level.railConfiguration.maxConnectionsPerNode ?? Number.POSITIVE_INFINITY;
+    const activeCount = (nodeId) =>
+      currentRails.filter(
+        (candidate) =>
+          candidate.active &&
+          (candidate.startNodeId === nodeId || candidate.endNodeId === nodeId),
+      ).length;
+    return (
+      activeCount(start.id) + (plannedDegrees.get(start.id) || 0) <
+        connectionLimit &&
+      activeCount(end.id) + (plannedDegrees.get(end.id) || 0) <
+        connectionLimit
+    );
+  }
+
+  function findHintRoute(level, allowClosedGates = false) {
+    const source = currentNodes.find((node) => node.type === "source");
+    const target = currentNodes.find((node) => node.type === "target");
+    if (!source || !target) {
+      return null;
+    }
+    const requireRegulator = Boolean(level.completionRequirements.pressureRange);
+    const queue = [
+      {
+        nodeId: source.id,
+        rails: [],
+        nodeIds: [source.id],
+        visitedNodes: new Set([source.id]),
+        plannedDegrees: new Map(),
+        hasRegulator: source.type === "regulator",
+      },
+    ];
+
+    for (let cursor = 0; cursor < queue.length; cursor += 1) {
+      const current = queue[cursor];
+      if (
+        current.nodeId === target.id &&
+        (!requireRegulator || current.hasRegulator)
+      ) {
+        return current;
+      }
+
+      for (const rail of currentRails) {
+        if (
+          !isHintConnectionEligible(
+            rail,
+            level,
+            allowClosedGates,
+            current.plannedDegrees,
+          )
+        ) {
+          continue;
+        }
+        const nextId =
+          rail.startNodeId === current.nodeId
+            ? rail.endNodeId
+            : rail.endNodeId === current.nodeId
+              ? rail.startNodeId
+              : null;
+        if (!nextId || current.visitedNodes.has(nextId)) {
+          continue;
+        }
+
+        const next = currentNodes.find((node) => node.id === nextId);
+        const hasRegulator =
+          current.hasRegulator || next.type === "regulator";
+        const plannedDegrees = new Map(current.plannedDegrees);
+        if (!rail.active) {
+          plannedDegrees.set(
+            rail.startNodeId,
+            (plannedDegrees.get(rail.startNodeId) || 0) + 1,
+          );
+          plannedDegrees.set(
+            rail.endNodeId,
+            (plannedDegrees.get(rail.endNodeId) || 0) + 1,
+          );
+        }
+        queue.push({
+          nodeId: nextId,
+          rails: [...current.rails, rail],
+          nodeIds: [...current.nodeIds, nextId],
+          visitedNodes: new Set([...current.visitedNodes, nextId]),
+          plannedDegrees,
+          hasRegulator,
+        });
       }
     }
-    if (gameState.activeConnections >= requirements.requiredConnections) {
-      hints.push(
-        "Keep the required connections active while sterilization advances to its target.",
+    return null;
+  }
+
+  function getContextualHint() {
+    const level = getCurrentLevelConfiguration();
+    const requirements = level.completionRequirements;
+    const route = findHintRoute(level);
+    if (route) {
+      const nextRail = route.rails.find(
+        (rail) => !rail.active && !hintedRailIds.has(rail.id),
       );
-    } else {
-      hints.push(
-        `${requirements.requiredConnections - gameState.activeConnections} more connection(s) are needed before the network can stabilize.`,
-      );
-    }
-    if (level.timerEnabled && gameState.timer <= 30) {
-      hints.push("Time is short; avoid disconnecting a working route unless necessary.");
+      if (nextRail) {
+        hintedRailIds.add(nextRail.id);
+        return `Connect ${nextRail.startNodeId} to ${nextRail.endNodeId} next; that rail advances a valid route.`;
+      }
+      if (gameState.activeConnections < requirements.requiredConnections) {
+        const routeNodes = new Set(route.nodeIds);
+        const extraRail = currentRails.find(
+          (rail) =>
+            !hintedRailIds.has(rail.id) &&
+            isHintConnectionEligible(rail, level) &&
+            (routeNodes.has(rail.startNodeId) ||
+              routeNodes.has(rail.endNodeId)),
+        );
+        if (extraRail) {
+          hintedRailIds.add(extraRail.id);
+          return `The source-to-target route is powered. Connect ${extraRail.startNodeId} to ${extraRail.endNodeId} to meet the connection requirement.`;
+        }
+        return `${requirements.requiredConnections - gameState.activeConnections} more valid connection(s) are needed before sterilization can advance.`;
+      }
+      if (requirements.pressureRange && !isPressureWithinRange(level)) {
+        return `Keep ${route.nodeIds.find((nodeId) => currentNodes.find((node) => node.id === nodeId)?.type === "regulator")} powered and bring pressure into the safe range.`;
+      }
+      const closedBarrier = currentBarriers.find((barrier) => !barrier.open);
+      if (requirements.barriersMustBeOpen && closedBarrier) {
+        return `The route is ready. Wait for ${closedBarrier.id} to show OPEN before stabilization finishes.`;
+      }
+      return "The required route is ready; keep it active while sterilization advances.";
     }
 
-    const index = Math.min(gameState.hintsUsedThisLevel, hints.length - 1);
-    return hints[index] || "Follow the mission objective and inspect the active rails.";
+    const gatedRoute = findHintRoute(level, true);
+    const blockedRail = gatedRoute?.rails.find(
+      (rail) => rail.blocked && !rail.baseBlocked && !rail.active,
+    );
+    if (blockedRail) {
+      const gate = currentBarriers.find((barrier) =>
+        barrier.railKeys.includes(
+          [blockedRail.startNodeId, blockedRail.endNodeId].sort().join("|"),
+        ),
+      );
+      return `Wait for ${gate?.id || "the tidal gate"} to open before connecting ${blockedRail.startNodeId} to ${blockedRail.endNodeId}.`;
+    }
+
+    if (
+      requirements.minimumChargeReserve !== undefined &&
+      (gameState.chargeReserve ?? 0) < requirements.minimumChargeReserve
+    ) {
+      return "Restore the required charge reserve by disconnecting a nonessential rail.";
+    }
+    if (requirements.pressureRange && !isPressureWithinRange(level)) {
+      return `Bring pressure back into the safe range ${requirements.pressureRange[0].toFixed(2)}–${requirements.pressureRange[1].toFixed(2)} BAR.`;
+    }
+    return "No valid new rail is available right now. Check charge compatibility, reserve, and gate status before reconnecting.";
   }
 
   function requestHint() {
@@ -1289,8 +1956,7 @@
       return false;
     }
 
-    const hintLimit =
-      DIFFICULTY_MODIFIERS[gameState.activeDifficultyMode].hintLimit;
+    const hintLimit = gameState.activeHintLimit;
     if (gameState.hintsUsedThisLevel >= hintLimit) {
       window.reefHud?.notify(
         "hint-limit",
@@ -1305,6 +1971,9 @@
       gameState.dailyChallenge.hintsUsed += 1;
     } else {
       gameState.statistics.totalHintsUsed += 1;
+      gameState.statistics.performanceByLevel[
+        gameState.currentLevel
+      ].totalHintsUsed += 1;
     }
     saveGameData();
     window.reefHud?.notify(
@@ -1317,8 +1986,7 @@
   }
 
   function getHintStatus() {
-    const hintLimit =
-      DIFFICULTY_MODIFIERS[gameState.activeDifficultyMode].hintLimit;
+    const hintLimit = gameState.activeHintLimit;
     return {
       used: gameState.hintsUsedThisLevel,
       limit: hintLimit,
@@ -1382,30 +2050,151 @@
     return stars;
   }
 
+  function recordCampaignFailure() {
+    if (
+      gameState.activeMode !== "CAMPAIGN" ||
+      gameState.currentAttemptRecorded
+    ) {
+      return false;
+    }
+
+    const levelStats =
+      gameState.statistics.performanceByLevel[gameState.currentLevel];
+    gameState.statistics.failedAttempts += 1;
+    levelStats.failures += 1;
+    levelStats.consecutiveFailures = Math.min(
+      3,
+      levelStats.consecutiveFailures + 1,
+    );
+    gameState.currentAttemptRecorded = true;
+    saveGameData();
+    return true;
+  }
+
+  function recordInvalidConnection(key, type, message) {
+    gameState.invalidConnectionsThisLevel += 1;
+    if (gameState.activeMode === "CAMPAIGN") {
+      gameState.statistics.totalInvalidConnections += 1;
+      gameState.statistics.performanceByLevel[
+        gameState.currentLevel
+      ].totalInvalidConnections += 1;
+      saveGameData();
+    }
+
+    const shouldNotify =
+      invalidFeedbackCount === 0 ||
+      key !== lastInvalidFeedbackKey ||
+      invalidFeedbackCount - lastInvalidFeedbackAttempt >= 3 ||
+      performance.now() - invalidFeedbackAt >= 2600;
+    invalidFeedbackCount += 1;
+    if (shouldNotify) {
+      lastInvalidFeedbackKey = key;
+      lastInvalidFeedbackAttempt = invalidFeedbackCount;
+      invalidFeedbackAt = performance.now();
+      window.reefHud?.notify(type, message);
+    }
+  }
+
   function recordCampaignCompletion(level, stars) {
+    const elapsedTime = Math.max(0, gameState.levelElapsedTime);
     const performance = {
       stars,
       score: gameState.score,
       timeRemaining: Math.max(0, gameState.timer),
+      elapsedTime,
       hintsUsed: gameState.hintsUsedThisLevel,
       difficultyMode: gameState.activeDifficultyMode,
     };
     const previous =
       gameState.statistics.bestPerformanceByLevel[level.id] || null;
+    const levelStats = gameState.statistics.performanceByLevel[level.id];
 
     gameState.statistics.totalLevelsCompleted += 1;
     gameState.statistics.totalStarsEarned += stars;
-    if (
-      !previous ||
-      performance.stars > previous.stars ||
-      (performance.stars === previous.stars &&
-        (performance.score > previous.score ||
-          (performance.score === previous.score &&
-            (performance.hintsUsed < previous.hintsUsed ||
-              (performance.hintsUsed === previous.hintsUsed &&
-                performance.timeRemaining > previous.timeRemaining)))))
-    ) {
+    gameState.statistics.totalCompletionTime += elapsedTime;
+    levelStats.completions += 1;
+    levelStats.totalCompletionTime += elapsedTime;
+    levelStats.lowHintCompletions +=
+      gameState.hintsUsedThisLevel <= 1 ? 1 : 0;
+    levelStats.bestStars = Math.max(levelStats.bestStars, stars);
+    levelStats.bestCompletionTime =
+      levelStats.bestCompletionTime === null
+        ? elapsedTime
+        : Math.min(levelStats.bestCompletionTime, elapsedTime);
+    gameState.statistics.totalLowHintCompletions +=
+      gameState.hintsUsedThisLevel <= 1 ? 1 : 0;
+    levelStats.consecutiveFailures = 0;
+    gameState.currentAttemptRecorded = true;
+    const performanceDifference = previous
+      ? [
+          performance.stars - previous.stars,
+          performance.score - previous.score,
+          previous.hintsUsed - performance.hintsUsed,
+          performance.timeRemaining - previous.timeRemaining,
+          previous.elapsedTime - performance.elapsedTime,
+        ].find((difference) => difference !== 0) || 0
+      : 1;
+    if (performanceDifference > 0) {
       gameState.statistics.bestPerformanceByLevel[level.id] = performance;
+    }
+  }
+
+  function getPerformanceSummary() {
+    const statistics = gameState.statistics;
+    return {
+      averageCompletionTime:
+        statistics.totalLevelsCompleted > 0
+          ? statistics.totalCompletionTime / statistics.totalLevelsCompleted
+          : 0,
+      successRate:
+        statistics.totalAttempts > 0
+          ? (statistics.totalLevelsCompleted / statistics.totalAttempts) * 100
+          : 0,
+      failedAttempts: statistics.failedAttempts,
+      hintEfficiency:
+        statistics.totalLevelsCompleted > 0
+          ? (statistics.totalLowHintCompletions /
+              statistics.totalLevelsCompleted) *
+            100
+          : 0,
+      totalChallengesCompleted: statistics.totalChallengesCompleted,
+    };
+  }
+
+  function getLevelPerformance(levelId) {
+    return gameState.statistics.performanceByLevel[levelId] || null;
+  }
+
+  function evaluateDailyChallenge(level) {
+    const challenge = gameState.dailyChallenge;
+    const requirements = level.completionRequirements;
+    switch (challenge.challengeId) {
+      case "clean-routing":
+        return gameState.invalidConnectionsThisLevel === 0;
+      case "no-hints":
+        return gameState.hintsUsedThisLevel === 0;
+      case "efficient-routing":
+        return gameState.activeConnections === requirements.requiredConnections;
+      case "swift-stabilization":
+        return (
+          gameState.levelElapsedTime <=
+          (level.timerEnabled ? level.timeLimit * 0.85 : 90)
+        );
+      case "charge-conservation": {
+        const minimumReserve =
+          requirements.minimumChargeReserve ?? 0;
+        const targetReserve = Math.max(
+          minimumReserve,
+          (gameState.maxChargeReserve || 0) -
+            requirements.requiredConnections,
+        );
+        return (
+          gameState.chargeReserve !== null &&
+          gameState.chargeReserve >= targetReserve
+        );
+      }
+      default:
+        return false;
     }
   }
 
@@ -1431,6 +2220,15 @@
     gameState.currentLevel = firstLevel.id;
     gameState.activeMode = "CAMPAIGN";
     gameState.activeDifficultyMode = gameState.difficultyMode;
+    gameState.activeAdaptiveTier = 0;
+    gameState.activeAdaptiveTimerPercent = 0;
+    gameState.activeAdaptiveHintBonus = 0;
+    gameState.activeHintLimit =
+      DIFFICULTY_MODIFIERS[gameState.difficultyMode].hintLimit;
+    gameState.activeChallenge = null;
+    gameState.activeChallengeResult = null;
+    gameState.activePuzzleVariant = "STANDARD";
+    gameState.currentAttemptRecorded = false;
     gameState.unlockedLevels = [firstLevel.id];
     gameState.completedLevels = [];
     gameState.achievements = [];
@@ -1456,12 +2254,20 @@
     gameState.connectionDestinationNodeId = null;
     gameState.networkStatus = "STANDBY";
     gameState.hintsUsedThisLevel = 0;
+    gameState.invalidConnectionsThisLevel = 0;
     gameState.comboCount = 0;
     gameState.earnedStars = 0;
     pendingStartNodeId = null;
     invalidNodeIds.clear();
     invalidHighlightTime = 0;
     hoveredNodeId = null;
+    invalidFeedbackCount = 0;
+    lastInvalidFeedbackKey = "";
+    lastInvalidFeedbackAttempt = 0;
+    invalidFeedbackAt = 0;
+    nearCompletionNotified = false;
+    hintedRailIds = new Set();
+    environmentPulse = 0;
     if (canvas) {
       canvas.style.cursor = "default";
     }
@@ -1516,6 +2322,7 @@
       gameState.activeMode === "CAMPAIGN" && gameState.currentLevel === finalLevelId;
     const target = currentNodes.find((node) => node.type === "target");
     const theme = getEnvironmentTheme();
+    environmentPulse = 1;
     emitEffectParticles(
       target?.x ?? WIDTH / 2,
       target?.y ?? HEIGHT / 2,
@@ -1534,6 +2341,26 @@
     gameState.score = Math.floor(gameState.score);
 
     if (gameState.activeMode === "DAILY") {
+      const challengeCompleted = evaluateDailyChallenge(level);
+      const challengeResult = {
+        id: gameState.dailyChallenge.challengeId,
+        title: gameState.dailyChallenge.challengeTitle,
+        completed: challengeCompleted,
+        rewardAwarded: false,
+        reward: challengeCompleted
+          ? gameState.dailyChallenge.challengeReward
+          : 0,
+      };
+      if (challengeCompleted) {
+        gameState.dailyChallenge.challengeCompleted = true;
+        if (!gameState.dailyChallenge.challengeRewardClaimed) {
+          gameState.dailyChallenge.challengeRewardClaimed = true;
+          gameState.statistics.totalChallengesCompleted += 1;
+          gameState.score += challengeResult.reward;
+          challengeResult.rewardAwarded = true;
+        }
+      }
+      gameState.activeChallengeResult = challengeResult;
       completeDailyChallenge(gameState.earnedStars);
       return true;
     }
@@ -1569,6 +2396,13 @@
   }
 
   function returnToMenu() {
+    if (
+      [SCREEN_STATES.PLAYING, SCREEN_STATES.PAUSED].includes(
+        gameState.currentScreen,
+      )
+    ) {
+      recordCampaignFailure();
+    }
     showScreen(SCREEN_STATES.MAIN_MENU);
     gameState.activeMode = "CAMPAIGN";
     gameState.selectedNode = null;
@@ -1639,6 +2473,7 @@
     const movementDelta = reducedMotionPreference?.matches ? 0 : frameTime;
     if (!paused) {
       visualTime += movementDelta;
+      environmentPulse = Math.max(0, environmentPulse - frameTime * 1.8);
     }
 
     const gameplayActive =
@@ -1870,6 +2705,17 @@
     gameState.score +=
       (gameState.sterilizationProgress - previousProgress) * 2;
 
+    if (
+      gameState.sterilizationProgress >= 75 &&
+      !nearCompletionNotified
+    ) {
+      nearCompletionNotified = true;
+      window.reefHud?.notify(
+        "near-completion",
+        "Network nearly stable. Keep the route powered through final sterilization.",
+      );
+    }
+
     if (gameState.sterilizationProgress >= target) {
       completeLevel();
     }
@@ -1890,6 +2736,10 @@
     gameState.score = Math.floor(gameState.score);
     if (gameState.activeMode === "CAMPAIGN") {
       bestScore = Math.max(bestScore, gameState.score);
+      recordCampaignFailure();
+    } else {
+      gameState.dailyChallenge.failures =
+        (gameState.dailyChallenge.failures || 0) + 1;
     }
     saveGameData();
     window.reefHud?.notify(
@@ -2153,13 +3003,24 @@
     const rail = getRailForNodes(startNodeId, endNodeId);
     if (!rail || rail.active) {
       resetConnectionCombo();
+      recordInvalidConnection(
+        rail ? `active-rail:${rail.id}` : "unlinked-nodes",
+        "invalid-movement",
+        rail
+          ? "That rail is already connected."
+          : "Those nodes are not joined by a rail.",
+      );
       return false;
     }
 
     if (rail.blocked) {
       resetConnectionCombo();
+      recordInvalidConnection(
+        `barrier:${rail.id}`,
+        "barrier-warning",
+        "Tidal gate closed. Wait for its OPEN indicator before connecting.",
+      );
       playAudioCue("invalid");
-      window.reefHud?.notify("barrier-warning", "Tidal gate closed. Wait for the opening.");
       return false;
     }
 
@@ -2180,13 +3041,14 @@
         endNode.type !== "filter")
     ) {
       resetConnectionCombo();
-      playAudioCue("invalid");
-      invalidNodeIds = new Set([startNodeId, endNodeId]);
-      invalidHighlightTime = 0.9;
-      window.reefHud?.notify(
+      recordInvalidConnection(
+        `charge:${startNode.chargeType}:${endNode.chargeType}`,
         "charge-conflict",
         `Charge conflict: ${startNode.chargeType} cannot connect to ${endNode.chargeType}.`,
       );
+      playAudioCue("invalid");
+      invalidNodeIds = new Set([startNodeId, endNodeId]);
+      invalidHighlightTime = 0.9;
       return false;
     }
 
@@ -2195,8 +3057,12 @@
       gameState.chargeReserve < rail.chargeCost
     ) {
       resetConnectionCombo();
+      recordInvalidConnection(
+        "charge-reserve",
+        "charge-conflict",
+        "Not enough charge reserve for this rail. Disconnect an optional rail or choose another route.",
+      );
       playAudioCue("invalid");
-      window.reefHud?.notify("charge-conflict", "Not enough charge reserve for this rail.");
       return false;
     }
 
@@ -2213,17 +3079,19 @@
       connectedRailCount(endNodeId) >= connectionLimit
     ) {
       resetConnectionCombo();
-      playAudioCue("invalid");
-      window.reefHud?.notify(
+      recordInvalidConnection(
+        "connection-limit",
         "invalid-movement",
         "Connection limit reached. Disconnect another rail before continuing.",
       );
+      playAudioCue("invalid");
       return false;
     }
 
     rail.active = true;
     rail.energyFlow = !rail.blocked;
     rail.activationEffect = 0.9;
+    environmentPulse = 1;
     playAudioCue("connect");
     const connectionPoint = getRailPoint(rail, 0.5, railPointScratch);
     emitEffectParticles(
@@ -3457,7 +4325,10 @@
     context.save();
     for (let i = 0; i < 5; i += 1) {
       const y = 110 + i * 112;
-      const alpha = 0.05 + (Math.sin(visualTime * 0.35 + i) + 1) * 0.04;
+      const alpha =
+        0.05 +
+        (Math.sin(visualTime * 0.35 + i) + 1) * 0.04 +
+        environmentPulse * 0.018;
       const band = context.createLinearGradient(0, y, 0, y + 90);
       band.addColorStop(0, "rgba(65, 217, 231, 0)");
       band.addColorStop(0.5, theme.current);
@@ -3513,7 +4384,8 @@
           WIDTH,
           y + Math.sin(phase + 4.1) * 8,
         );
-        context.globalAlpha = lane % 2 === 0 ? 0.11 : 0.065;
+        context.globalAlpha =
+          (lane % 2 === 0 ? 0.11 : 0.065) + environmentPulse * 0.06;
         context.strokeStyle = theme.current;
         context.lineWidth = lane % 2 === 0 ? 2 : 1;
         context.setLineDash(lane % 2 === 0 ? CURRENT_DASH : SOLID_DASH);
@@ -3527,7 +4399,7 @@
 
     if (theme.atmosphere === "pressure") {
       context.save();
-      context.globalAlpha = 0.07;
+      context.globalAlpha = 0.07 + environmentPulse * 0.04;
       context.strokeStyle = theme.ray;
       context.lineWidth = 1;
       for (let ring = 0; ring < 4; ring += 1) {
@@ -3544,12 +4416,15 @@
     }
 
     if (theme.atmosphere === "final") {
+      context.save();
+      context.globalAlpha = 0.9 + environmentPulse * 0.1;
       const light = context.createRadialGradient(640, 345, 20, 640, 345, 530);
       light.addColorStop(0, "rgba(151, 129, 255, 0.075)");
       light.addColorStop(0.55, "rgba(105, 159, 255, 0.035)");
       light.addColorStop(1, "rgba(4, 10, 32, 0)");
       context.fillStyle = light;
       context.fillRect(0, 0, WIDTH, HEIGHT);
+      context.restore();
     }
   }
 
@@ -4068,6 +4943,12 @@
     getBestScore: () => bestScore,
     getBestStars: (levelId) =>
       gameState.statistics.bestPerformanceByLevel[levelId]?.stars || 0,
+    setAdaptiveDifficultyEnabled,
+    getAdaptiveSupportTier,
+    getPerformanceSummary,
+    getLevelPerformance,
+    generatePuzzleVariation,
+    hasValidPuzzleSolution,
     getDailyChallenge,
     getDailyChallengeForDate: createDailyChallengeDefinition,
   };

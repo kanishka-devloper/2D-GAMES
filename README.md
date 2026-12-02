@@ -39,14 +39,21 @@ next one. Progress and preferences are saved in the browser.
   completion of the corresponding level.
 - Easy, Normal, and Hard difficulty modes that adjust level timers, hint
   allowances, and supported resource limits.
+- Optional adaptive assistance that responds to recent failures and slower
+  clears between dives without changing the selected difficulty. It can be
+  disabled in Settings.
 - Contextual, difficulty-limited hints and a three-star result rating based on
   hint use, connection efficiency, and remaining time.
 - Consecutive-connection combo feedback with capped score bonuses.
-- An optional date-seeded daily challenge with independent completion, score,
-  and star records; it does not change campaign progression.
+- An optional date-seeded daily challenge with repeatable standard, mirrored,
+  vertical-flip, or rotated layouts, a rotating bonus objective, and a one-time
+  daily reward. It does not change campaign progression.
 - Persistent campaign statistics for attempts, completions, successful
-  connections, hints, stars, each level's best performance, and a separate
-  daily challenge completion total.
+  connections, failures, hints, stars, average clear time, success rate, and
+  per-level best performance. Daily challenge completions and bonus rewards
+  are tracked separately.
+- Seeded layout variations validated against level connection, charge,
+  reserve, and route requirements before use.
 - Responsive 1280×720 logical canvas scaling.
 - Saved 100%, 90%, and 80% display-scale preferences without changing the
   logical game resolution.
@@ -131,19 +138,21 @@ deployment. Audio begins only after a click or other user interaction.
    rejected.
 5. Follow the objective and telemetry panels. Depending on the sector, match
    charges, manage pressure and reserve, watch the timer, or wait for gates.
-6. Use **Pause Dive** to pause. **Settings** adjusts audio and display scale or
-   resets progression; reset confirmation preserves audio and display
-   preferences.
+6. Use **Pause Dive** to pause. **Settings** adjusts audio, display scale, and
+   adaptive assistance, or resets progression; reset confirmation preserves
+   audio, display, difficulty, and adaptive-assistance preferences.
 7. Choose **Easy**, **Normal**, or **Hard** in Settings. Hint allowances are 3,
    2, and 1 per run, respectively. Hints describe a current objective without
    providing a complete route.
 8. Use **Hint** for a contextual hint. Successful consecutive connections
    build a combo; an incorrect connection or disconnect resets it.
-9. **Daily Challenge** offers a UTC-date-seeded level. Its records are separate
-   from campaign completion and unlocks.
+9. **Daily Challenge** offers a UTC-date-seeded level and optional bonus
+   objective. The bonus can be replayed, but its reward is claimed only once
+   per day; daily records do not change campaign completion or unlocks.
 10. **Progress** shows completed sectors, highest unlocked sector, best score,
-    completion percentage, level stars, statistics, and earned achievements.
-    The game tracks a best score, not a cumulative campaign score.
+    completion percentage, level stars, campaign performance statistics, and
+    earned achievements. The game tracks a best score, not a cumulative
+    campaign score.
 11. **Credits** contains the project overview and technical showcase. No
    developer name or third-party assets are identified in the project.
 12. During a dive, focus the game canvas and use **Arrow keys** to move node

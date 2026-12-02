@@ -14,6 +14,8 @@
     dailyChallengeLevelName: document.getElementById("dailyChallengeLevelName"),
     dailyChallengeDescription: document.getElementById("dailyChallengeDescription"),
     dailyChallengeObjective: document.getElementById("dailyChallengeObjective"),
+    dailyChallengeBonus: document.getElementById("dailyChallengeBonus"),
+    dailyChallengeLayout: document.getElementById("dailyChallengeLayout"),
     dailyChallengeRecord: document.getElementById("dailyChallengeRecord"),
     dailyChallengeStart: document.getElementById("dailyChallengeStart"),
     howToScreen: document.getElementById("howToScreen"),
@@ -35,6 +37,16 @@
     statTotalHints: document.getElementById("statTotalHints"),
     statTotalStars: document.getElementById("statTotalStars"),
     statDailyCompletions: document.getElementById("statDailyCompletions"),
+    statAverageCompletionTime: document.getElementById(
+      "statAverageCompletionTime",
+    ),
+    statSuccessRate: document.getElementById("statSuccessRate"),
+    statFailedAttempts: document.getElementById("statFailedAttempts"),
+    statHintEfficiency: document.getElementById("statHintEfficiency"),
+    statChallengeCompletions: document.getElementById(
+      "statChallengeCompletions",
+    ),
+    statInvalidConnections: document.getElementById("statInvalidConnections"),
     levelPerformanceCards: document.getElementById("levelPerformanceCards"),
     resetDialog: document.getElementById("resetProgressDialog"),
     masterVolume: document.getElementById("masterVolume"),
@@ -43,6 +55,10 @@
     pauseMasterVolumeValue: document.getElementById("pauseMasterVolumeValue"),
     displayScale: document.getElementById("displayScale"),
     difficultyMode: document.getElementById("difficultyMode"),
+    adaptiveDifficultyToggle: document.getElementById(
+      "adaptiveDifficultyToggle",
+    ),
+    adaptiveSupportStatus: document.getElementById("adaptiveSupportStatus"),
     levelNumber: document.getElementById("levelNumber"),
     levelName: document.getElementById("levelName"),
     levelDifficulty: document.getElementById("levelDifficulty"),
@@ -83,6 +99,9 @@
     connectionDestination: document.getElementById("connectionDestination"),
     networkStatus: document.getElementById("networkStatus"),
     missionObjective: document.getElementById("missionObjective"),
+    optionalChallengeStatus: document.getElementById(
+      "optionalChallengeStatus",
+    ),
     chargeReserve: document.getElementById("chargeReserve"),
     barrierStatus: document.getElementById("barrierStatus"),
     comboStatus: document.getElementById("comboStatus"),
@@ -121,6 +140,8 @@
     "barrier-warning": "Tidal gate closed. Wait for the opening.",
     "dive-failure": "Dive failed. Retry to reconfigure the network.",
     "achievement-unlocked": "Achievement unlocked.",
+    "adaptive-support": "Adaptive support applied between dives.",
+    "near-completion": "The reef network is nearly stable.",
   };
   const notificationTimeouts = new WeakMap();
   let lastScreen = game.state.currentScreen;
@@ -266,7 +287,12 @@
       challenge.date,
       challenge.levelId,
       challenge.completed,
+      challenge.challengeId,
+      challenge.challengeCompleted,
+      challenge.challengeRewardClaimed,
+      challenge.layoutVariant,
       challenge.attempts,
+      challenge.failures,
       challenge.hintsUsed,
       challenge.bestScore,
       challenge.bestStars,
@@ -292,8 +318,16 @@
     setText(elements.dailyChallengeDescription, challenge.description);
     setText(elements.dailyChallengeObjective, challenge.objective);
     setText(
+      elements.dailyChallengeBonus,
+      `${challenge.challengeTitle}: ${challenge.challengeObjective}`,
+    );
+    setText(
+      elements.dailyChallengeLayout,
+      `SEEDED LAYOUT · ${challenge.layoutVariant}`,
+    );
+    setText(
       elements.dailyChallengeRecord,
-      `ATTEMPTS ${challenge.attempts} · BEST SCORE ${challenge.bestScore} · BEST RATING ${challenge.bestStars}/3 STARS`,
+      `ATTEMPTS ${challenge.attempts} · FAILURES ${challenge.failures} · BEST SCORE ${challenge.bestScore} · BEST RATING ${challenge.bestStars}/3 STARS · BONUS ${challenge.challengeRewardClaimed ? "CLAIMED" : challenge.challengeCompleted ? "READY TO CLAIM" : "AVAILABLE"}`,
     );
     setText(
       elements.dailyChallengeStart,
@@ -315,6 +349,10 @@
           `${levelId}:${performance.stars}:${performance.score}:${performance.timeRemaining}:${performance.hintsUsed}:${performance.difficultyMode}`,
       )
       .join(",");
+    const levelAnalyticsSignature = JSON.stringify(
+      statistics.performanceByLevel,
+    );
+    const summary = game.getPerformanceSummary();
     const progressSignature = [
       game.state.completedLevels.join(","),
       game.state.unlockedLevels.join(","),
@@ -325,8 +363,14 @@
       statistics.totalSuccessfulConnections,
       statistics.totalHintsUsed,
       statistics.totalStarsEarned,
+      statistics.failedAttempts,
+      statistics.totalCompletionTime,
+      statistics.totalLowHintCompletions,
+      statistics.totalInvalidConnections,
+      statistics.totalChallengesCompleted,
       game.state.dailyChallengeCompletions,
       bestPerformanceSignature,
+      levelAnalyticsSignature,
     ].join("|");
     if (progressSignature === progressDashboardSignature) {
       return;
@@ -364,6 +408,27 @@
     setText(
       elements.statDailyCompletions,
       game.state.dailyChallengeCompletions,
+    );
+    setText(
+      elements.statAverageCompletionTime,
+      formatTime(summary.averageCompletionTime),
+    );
+    setText(
+      elements.statSuccessRate,
+      `${Math.round(summary.successRate)}%`,
+    );
+    setText(elements.statFailedAttempts, summary.failedAttempts);
+    setText(
+      elements.statHintEfficiency,
+      `${Math.round(summary.hintEfficiency)}%`,
+    );
+    setText(
+      elements.statChallengeCompletions,
+      summary.totalChallengesCompleted,
+    );
+    setText(
+      elements.statInvalidConnections,
+      statistics.totalInvalidConnections,
     );
     elements.levelPerformanceCards.replaceChildren(
       ...game.levels.map((level) => renderLevelPerformance(level)),
@@ -422,6 +487,7 @@
   function renderLevelPerformance(level) {
     const performance =
       game.state.statistics.bestPerformanceByLevel[level.id] || null;
+    const analytics = game.getLevelPerformance(level.id);
     const card = document.createElement("article");
     card.className = "level-performance-card";
 
@@ -444,6 +510,26 @@
       detail.textContent = "NO COMPLETION RECORDED";
     }
     card.append(detail);
+    const metrics = document.createElement("span");
+    const averageTime =
+      analytics.completions > 0
+        ? formatTime(analytics.totalCompletionTime / analytics.completions)
+        : "--:--";
+    const bestTime =
+      analytics.bestCompletionTime === null
+        ? "--:--"
+        : formatTime(analytics.bestCompletionTime);
+    const successRate =
+      analytics.attempts > 0
+        ? Math.round((analytics.completions / analytics.attempts) * 100)
+        : 0;
+    const lowHintRate =
+      analytics.completions > 0
+        ? Math.round((analytics.lowHintCompletions / analytics.completions) * 100)
+        : 0;
+    metrics.className = "level-performance-analytics";
+    metrics.textContent = `ATTEMPTS ${analytics.attempts} · FAILURES ${analytics.failures} · SUCCESS ${successRate}% · AVG ${averageTime} · BEST ${bestTime} · LOW-HINT ${lowHintRate}%`;
+    card.append(metrics);
     return card;
   }
 
@@ -459,6 +545,26 @@
       elements.activeModeBadge,
       game.state.activeDifficultyMode || game.state.difficultyMode,
     );
+    const adaptiveAdjustments = [];
+    if (game.state.activeAdaptiveTimerPercent > 0) {
+      adaptiveAdjustments.push(`+${game.state.activeAdaptiveTimerPercent}% TIME`);
+    }
+    if (game.state.activeAdaptiveHintBonus > 0) {
+      adaptiveAdjustments.push(`+${game.state.activeAdaptiveHintBonus} HINT`);
+    }
+    const showAdaptiveSupport =
+      game.state.adaptiveDifficultyEnabled && adaptiveAdjustments.length > 0;
+    elements.adaptiveSupportStatus.hidden = !showAdaptiveSupport;
+    if (showAdaptiveSupport) {
+      setText(
+        elements.adaptiveSupportStatus,
+        `ADAPTIVE SUPPORT · ${adaptiveAdjustments.join(" · ")}`,
+      );
+      elements.adaptiveSupportStatus.setAttribute(
+        "aria-label",
+        `Adaptive assistance: ${adaptiveAdjustments.join(" and ").toLowerCase()}. The selected difficulty remains ${game.state.activeDifficultyMode.toLowerCase()}.`,
+      );
+    }
   }
 
   function updatePressure(level) {
@@ -698,6 +804,20 @@
       String(game.state.networkStatus || "STANDBY").toUpperCase(),
     );
     setText(elements.missionObjective, getCurrentLevel()?.objective || "—");
+    const challenge = game.state.activeChallenge;
+    const challengeStatus = !challenge
+      ? "—"
+      : game.state.dailyChallenge.challengeRewardClaimed
+        ? "BONUS CLAIMED"
+        : game.state.dailyChallenge.challengeCompleted
+          ? "BONUS COMPLETE"
+          : game.state.dailyChallenge.completed
+            ? "BONUS NOT MET"
+            : "IN PROGRESS";
+    setText(
+      elements.optionalChallengeStatus,
+      challenge ? `${challenge.title} · ${challengeStatus}` : "—",
+    );
     setText(
       elements.chargeReserve,
       game.state.chargeReserve === null
@@ -747,6 +867,14 @@
       `Request a hint. ${hintStatus.remaining} of ${hintStatus.limit} remaining.`,
     );
     elements.difficultyMode.value = state.difficultyMode;
+    elements.adaptiveDifficultyToggle.setAttribute(
+      "aria-pressed",
+      String(state.adaptiveDifficultyEnabled),
+    );
+    setText(
+      elements.adaptiveDifficultyToggle,
+      state.adaptiveDifficultyEnabled ? "ADAPTIVE ON" : "ADAPTIVE OFF",
+    );
     elements.soundButton.setAttribute(
       "aria-pressed",
       String(state.soundEnabled),
@@ -882,7 +1010,11 @@
       isVictory
         ? "All five sectors are restored. The reef network is stable."
         : isDailyComplete
-          ? "Today's seeded challenge is complete. Campaign unlocks and statistics remain unchanged."
+          ? game.state.activeChallengeResult?.completed
+            ? `Today's seeded challenge is complete. ${game.state.activeChallengeResult.rewardAwarded ? `Bonus objective complete: ${game.state.activeChallengeResult.title} (+${game.state.activeChallengeResult.reward} points).` : "The bonus objective was already claimed today."} Campaign unlocks remain unchanged.`
+            : game.state.dailyChallenge.challengeRewardClaimed
+              ? "Today's seeded challenge is complete. The bonus reward was already claimed; replay remains available. Campaign unlocks remain unchanged."
+              : `Today's seeded challenge is complete, but its optional bonus remains available on replay: ${game.state.activeChallenge?.objective || ""} Campaign unlocks remain unchanged.`
         : isGameOver
           ? game.state.networkStatus === "PRESSURE FAILURE"
             ? `Pressure exceeded safe limits. Reconfigure the network and retry.${game.state.activeMode === "DAILY" ? " Today's challenge remains available." : ""}`
@@ -1061,6 +1193,11 @@
         break;
       case "toggle-music":
         game.setMusicEnabled(!game.state.musicEnabled);
+        break;
+      case "toggle-adaptive":
+        game.setAdaptiveDifficultyEnabled(
+          !game.state.adaptiveDifficultyEnabled,
+        );
         break;
       case "confirm-reset":
         if (!elements.resetDialog.open) {
