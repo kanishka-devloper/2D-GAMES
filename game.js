@@ -12,6 +12,7 @@
     GREEN: { color: "#66ffc0" },
     GOLD: { color: "#ffd36a" },
   });
+  const ALL_CHARGE_TYPES = Object.keys(CHARGE_PALETTE);
   const SAVE_KEY = "bioluminescentReefSave";
   const SCREEN_STATES = Object.freeze({
     MAIN_MENU: "MAIN_MENU",
@@ -36,6 +37,11 @@
     pressure: 1,
     sterilizationProgress: 0,
     selectedNode: null,
+    totalRails: 0,
+    activeConnections: 0,
+    connectionStartNodeId: null,
+    connectionDestinationNodeId: null,
+    networkStatus: "STANDBY",
     isRunning: false,
     isPaused: false,
     gameOver: false,
@@ -50,7 +56,11 @@
   let elapsedTime = 0;
   let particles = [];
   let currentNodes = [];
+  let currentRails = [];
   let hoveredNodeId = null;
+  let pendingStartNodeId = null;
+  let invalidNodeIds = new Set();
+  let invalidHighlightTime = 0;
   let bestScore = 0;
   let frameLoopStarted = false;
 
@@ -139,6 +149,44 @@
           throw new Error(`Level ${level.id} contains an invalid node configuration.`);
         }
         nodeIds.add(node.id);
+      }
+
+      const connections = level.railConfiguration.connections;
+      if (!Array.isArray(connections) || connections.length === 0) {
+        throw new Error(`Level ${level.id} must configure at least one rail.`);
+      }
+
+      const railKeys = new Set();
+      for (const connection of connections) {
+        if (
+          !Array.isArray(connection) ||
+          connection.length !== 2 ||
+          !nodeIds.has(connection[0]) ||
+          !nodeIds.has(connection[1]) ||
+          connection[0] === connection[1]
+        ) {
+          throw new Error(`Level ${level.id} contains an invalid rail connection.`);
+        }
+
+        const key = [connection[0], connection[1]].sort().join("|");
+        if (railKeys.has(key)) {
+          throw new Error(`Level ${level.id} contains a duplicate rail connection.`);
+        }
+        railKeys.add(key);
+      }
+
+      for (const [key, path] of Object.entries(level.railConfiguration.paths || {})) {
+        const [startNodeId, endNodeId] = key.split("|");
+        if (
+          !railKeys.has([startNodeId, endNodeId].sort().join("|")) ||
+          (path.controlPoint &&
+            (!Number.isFinite(path.controlPoint.x) ||
+              !Number.isFinite(path.controlPoint.y))) ||
+          (path.width !== undefined &&
+            (!Number.isFinite(path.width) || path.width <= 0))
+        ) {
+          throw new Error(`Level ${level.id} contains invalid rail path metadata.`);
+        }
       }
     }
   }
@@ -249,6 +297,15 @@
     gameState.sterilizationProgress = 0;
     gameState.selectedNode = null;
     currentNodes = level.nodeConfiguration.nodes.map(createNode);
+    currentRails = createLevelRails(level, currentNodes);
+    gameState.totalRails = currentRails.length;
+    gameState.activeConnections = 0;
+    gameState.connectionStartNodeId = null;
+    gameState.connectionDestinationNodeId = null;
+    gameState.networkStatus = "READY";
+    pendingStartNodeId = null;
+    invalidNodeIds.clear();
+    invalidHighlightTime = 0;
     hoveredNodeId = null;
     canvas.style.cursor = "default";
     gameState.isRunning = true;
@@ -292,6 +349,15 @@
     gameState.sterilizationProgress = 0;
     gameState.selectedNode = null;
     currentNodes = [];
+    currentRails = [];
+    gameState.totalRails = 0;
+    gameState.activeConnections = 0;
+    gameState.connectionStartNodeId = null;
+    gameState.connectionDestinationNodeId = null;
+    gameState.networkStatus = "STANDBY";
+    pendingStartNodeId = null;
+    invalidNodeIds.clear();
+    invalidHighlightTime = 0;
     hoveredNodeId = null;
     if (canvas) {
       canvas.style.cursor = "default";
@@ -441,6 +507,17 @@
         particle.x = -4;
       }
     }
+
+    for (const rail of currentRails) {
+      updateRail(rail, frameTime);
+    }
+
+    if (invalidHighlightTime > 0) {
+      invalidHighlightTime = Math.max(0, invalidHighlightTime - frameTime);
+      if (invalidHighlightTime === 0) {
+        invalidNodeIds.clear();
+      }
+    }
   }
 
   function createNode(configuration, index = 0) {
@@ -468,6 +545,173 @@
       previousPosition: { x: configuration.x, y: configuration.y },
       pulsePhase: index * 0.83,
     };
+  }
+
+  function createLevelRails(level, nodes) {
+    const nodesById = new Map(nodes.map((node) => [node.id, node]));
+    return level.railConfiguration.connections.map(
+      ([startNodeId, endNodeId], index) => {
+        const pathKey = `${startNodeId}|${endNodeId}`;
+        const pathOptions = level.railConfiguration.paths?.[pathKey] || {};
+        return createRail(
+          {
+            ...pathOptions,
+            id: pathOptions.id || `L${level.id}-R${String(index + 1).padStart(2, "0")}`,
+            startNodeId,
+            endNodeId,
+            allowedChargeTypes:
+              pathOptions.allowedChargeTypes || ALL_CHARGE_TYPES,
+          },
+          nodesById,
+        );
+      },
+    );
+  }
+
+  function createRail(configuration, nodesById) {
+    const startNode = nodesById.get(configuration.startNodeId);
+    const endNode = nodesById.get(configuration.endNodeId);
+    if (!startNode || !endNode) {
+      throw new Error(
+        `Rail ${configuration.id || "unknown"} references a missing node.`,
+      );
+    }
+
+    const dx = endNode.x - startNode.x;
+    const dy = endNode.y - startNode.y;
+    const distance = Math.hypot(dx, dy);
+    if (!distance) {
+      throw new Error(`Rail ${configuration.id || "unknown"} has zero length.`);
+    }
+
+    const directionX = dx / distance;
+    const directionY = dy / distance;
+    const startOffset = startNode.radius + 3;
+    const endOffset = endNode.radius + 3;
+    const allowedChargeTypes = Array.isArray(configuration.allowedChargeTypes)
+      ? configuration.allowedChargeTypes.map((charge) => String(charge).toUpperCase())
+      : ALL_CHARGE_TYPES;
+
+    return {
+      id: configuration.id,
+      startNodeId: configuration.startNodeId,
+      endNodeId: configuration.endNodeId,
+      startX: startNode.x + directionX * startOffset,
+      startY: startNode.y + directionY * startOffset,
+      endX: endNode.x - directionX * endOffset,
+      endY: endNode.y - directionY * endOffset,
+      width: Number.isFinite(configuration.width) ? configuration.width : 5,
+      active: configuration.active === true,
+      blocked: configuration.blocked === true,
+      energyFlow: false,
+      allowedChargeTypes,
+      controlPoint: configuration.controlPoint
+        ? {
+            x: configuration.controlPoint.x,
+            y: configuration.controlPoint.y,
+          }
+        : null,
+      activationEffect: 0,
+    };
+  }
+
+  function getRailById(railId) {
+    return currentRails.find((rail) => rail.id === railId) || null;
+  }
+
+  function getRailForNodes(startNodeId, endNodeId) {
+    return (
+      currentRails.find(
+        (rail) =>
+          (rail.startNodeId === startNodeId && rail.endNodeId === endNodeId) ||
+          (rail.startNodeId === endNodeId && rail.endNodeId === startNodeId),
+      ) || null
+    );
+  }
+
+  function updateRail(rail, deltaTime) {
+    rail.activationEffect = Math.max(0, rail.activationEffect - deltaTime);
+  }
+
+  function updateNodeConnections() {
+    for (const node of currentNodes) {
+      node.connected = currentRails.some(
+        (rail) =>
+          rail.active &&
+          (rail.startNodeId === node.id || rail.endNodeId === node.id),
+      );
+    }
+  }
+
+  function updateNetworkStats() {
+    gameState.totalRails = currentRails.length;
+    gameState.activeConnections = currentRails.filter((rail) => rail.active).length;
+  }
+
+  function connectNodes(startNodeId, endNodeId) {
+    if (gameState.currentScreen !== SCREEN_STATES.PLAYING || !gameState.isRunning) {
+      return false;
+    }
+
+    const rail = getRailForNodes(startNodeId, endNodeId);
+    if (!rail || rail.blocked || rail.active) {
+      return false;
+    }
+
+    rail.active = true;
+    rail.energyFlow = true;
+    rail.activationEffect = 0.9;
+    gameState.connectionStartNodeId = startNodeId;
+    gameState.connectionDestinationNodeId = endNodeId;
+    gameState.networkStatus = "CONNECTED";
+    updateNodeConnections();
+    updateNetworkStats();
+    window.reefHud?.notify(
+      "connection-success",
+      `Connection established: ${startNodeId} → ${endNodeId}.`,
+    );
+    window.reefHud?.update();
+    return true;
+  }
+
+  function disconnectNodes(railId) {
+    const rail = getRailById(railId);
+    if (
+      !rail ||
+      !rail.active ||
+      gameState.currentScreen !== SCREEN_STATES.PLAYING ||
+      !gameState.isRunning
+    ) {
+      return false;
+    }
+
+    rail.active = false;
+    rail.energyFlow = false;
+    rail.activationEffect = 0;
+    gameState.connectionStartNodeId = rail.startNodeId;
+    gameState.connectionDestinationNodeId = rail.endNodeId;
+    gameState.networkStatus =
+      currentRails.some((candidate) => candidate.active)
+        ? "NETWORK ACTIVE"
+        : "READY";
+    updateNodeConnections();
+    updateNetworkStats();
+    window.reefHud?.notify(
+      "connection-disconnected",
+      `Connection removed: ${rail.startNodeId} → ${rail.endNodeId}.`,
+    );
+    window.reefHud?.update();
+    return true;
+  }
+
+  function reportInvalidConnection(startNodeId, endNodeId, message) {
+    invalidNodeIds = new Set([startNodeId, endNodeId]);
+    invalidHighlightTime = 0.9;
+    gameState.connectionStartNodeId = startNodeId;
+    gameState.connectionDestinationNodeId = endNodeId;
+    gameState.networkStatus = "INVALID ROUTE";
+    window.reefHud?.notify("invalid-movement", message);
+    window.reefHud?.update();
   }
 
   function registerNodeInput() {
@@ -523,10 +767,61 @@
     }
 
     const node = findNodeAtPosition({ x, y });
+    if (!node) {
+      pendingStartNodeId = null;
+      gameState.selectedNode = null;
+      gameState.connectionStartNodeId = null;
+      gameState.connectionDestinationNodeId = null;
+      gameState.networkStatus =
+        currentRails.some((rail) => rail.active) ? "NETWORK ACTIVE" : "READY";
+      for (const candidate of currentNodes) {
+        candidate.selected = false;
+      }
+      window.reefHud?.update();
+      return true;
+    }
+
     for (const candidate of currentNodes) {
       candidate.selected = candidate === node;
     }
     gameState.selectedNode = node;
+
+    if (pendingStartNodeId === null) {
+      pendingStartNodeId = node.id;
+      gameState.connectionStartNodeId = node.id;
+      gameState.connectionDestinationNodeId = null;
+      gameState.networkStatus = "SELECT DESTINATION";
+      window.reefHud?.update();
+      return true;
+    }
+
+    const startNodeId = pendingStartNodeId;
+    const endNodeId = node.id;
+    pendingStartNodeId = null;
+    if (startNodeId === endNodeId) {
+      reportInvalidConnection(
+        startNodeId,
+        endNodeId,
+        "Choose a different node for the destination.",
+      );
+      return true;
+    }
+
+    const rail = getRailForNodes(startNodeId, endNodeId);
+    if (!rail || rail.blocked) {
+      reportInvalidConnection(
+        startNodeId,
+        endNodeId,
+        `No available rail connects ${startNodeId} to ${endNodeId}.`,
+      );
+      return true;
+    }
+
+    if (rail.active) {
+      disconnectNodes(rail.id);
+    } else {
+      connectNodes(startNodeId, endNodeId);
+    }
     window.reefHud?.update();
     return true;
   }
@@ -562,9 +857,123 @@
       gameState.currentScreen === SCREEN_STATES.PLAYING ||
       gameState.currentScreen === SCREEN_STATES.PAUSED
     ) {
+      drawRails();
       drawEnergyNodes();
     }
     drawTitle();
+  }
+
+  function drawRails() {
+    for (const rail of currentRails) {
+      drawRail(rail);
+    }
+  }
+
+  function drawRail(rail) {
+    context.save();
+    context.lineCap = "round";
+    context.globalAlpha = rail.blocked ? 0.45 : rail.active ? 1 : 0.78;
+    context.shadowColor = rail.blocked
+      ? "#ff708f"
+      : rail.active
+        ? "#53f5ff"
+        : "#247f99";
+    context.shadowBlur = rail.active ? 20 + Math.sin(elapsedTime * 2) * 3 : 7;
+    context.strokeStyle = rail.blocked
+      ? "rgba(255, 112, 143, 0.68)"
+      : rail.active
+        ? "rgba(75, 235, 250, 0.86)"
+        : "rgba(48, 147, 174, 0.46)";
+    context.lineWidth = rail.width + (rail.active ? 3 : 1);
+    traceRail(rail);
+    context.stroke();
+
+    context.shadowBlur = 0;
+    context.strokeStyle = rail.blocked
+      ? "rgba(255, 186, 202, 0.78)"
+      : rail.active
+        ? "rgba(225, 255, 255, 0.92)"
+        : "rgba(121, 206, 219, 0.62)";
+    context.lineWidth = rail.active ? 1.8 : 1;
+    traceRail(rail);
+    context.stroke();
+
+    context.setLineDash([3, rail.active ? 9 : 12]);
+    context.lineDashOffset = 0;
+    context.strokeStyle = rail.active
+      ? "rgba(194, 143, 255, 0.9)"
+      : "rgba(157, 125, 219, 0.48)";
+    context.lineWidth = rail.active ? 1.4 : 0.8;
+    traceRail(rail);
+    context.stroke();
+    context.setLineDash([]);
+
+    drawRailConnectionPoint(rail.startX, rail.startY, rail);
+    drawRailConnectionPoint(rail.endX, rail.endY, rail);
+    if (rail.activationEffect > 0) {
+      const progress = 1 - rail.activationEffect / 0.9;
+      const point = getRailPoint(rail, progress);
+      context.globalAlpha = rail.activationEffect / 0.9;
+      context.fillStyle = "#e7ffff";
+      context.shadowColor = "#8ffbff";
+      context.shadowBlur = 18;
+      context.beginPath();
+      context.arc(point.x, point.y, 3.5, 0, Math.PI * 2);
+      context.fill();
+    }
+    context.restore();
+  }
+
+  function traceRail(rail) {
+    context.beginPath();
+    context.moveTo(rail.startX, rail.startY);
+    if (rail.controlPoint) {
+      context.quadraticCurveTo(
+        rail.controlPoint.x,
+        rail.controlPoint.y,
+        rail.endX,
+        rail.endY,
+      );
+    } else {
+      context.lineTo(rail.endX, rail.endY);
+    }
+  }
+
+  function drawRailConnectionPoint(x, y, rail) {
+    context.save();
+    context.fillStyle = rail.blocked
+      ? "#ff9bb0"
+      : rail.active
+        ? "#b4ffff"
+        : "#78d8e6";
+    context.shadowColor = rail.active ? "#53f5ff" : "#8e81d5";
+    context.shadowBlur = rail.active ? 12 : 5;
+    context.beginPath();
+    context.arc(x, y, rail.active ? 3 : 2.2, 0, Math.PI * 2);
+    context.fill();
+    context.restore();
+  }
+
+  function getRailPoint(rail, progress) {
+    const t = Math.min(1, Math.max(0, progress));
+    if (!rail.controlPoint) {
+      return {
+        x: rail.startX + (rail.endX - rail.startX) * t,
+        y: rail.startY + (rail.endY - rail.startY) * t,
+      };
+    }
+
+    const inverse = 1 - t;
+    return {
+      x:
+        inverse * inverse * rail.startX +
+        2 * inverse * t * rail.controlPoint.x +
+        t * t * rail.endX,
+      y:
+        inverse * inverse * rail.startY +
+        2 * inverse * t * rail.controlPoint.y +
+        t * t * rail.endY,
+    };
   }
 
   function drawEnergyNodes() {
@@ -577,6 +986,7 @@
     const pulse = 0.5 + Math.sin(elapsedTime * 2.2 + node.pulsePhase) * 0.5;
     const selected = node.selected;
     const hovered = hoveredNodeId === node.id;
+    const invalid = invalidHighlightTime > 0 && invalidNodeIds.has(node.id);
     const radius = node.radius;
 
     context.save();
@@ -603,11 +1013,22 @@
     context.fill();
 
     context.shadowBlur = 0;
-    context.strokeStyle = node.color;
+    context.strokeStyle = invalid ? "#ff6389" : node.color;
     context.lineWidth = selected || hovered ? 2.5 : 1.5;
     context.beginPath();
     context.arc(0, 0, radius + 3 + pulse * 1.5, 0, Math.PI * 2);
     context.stroke();
+
+    if (invalid) {
+      context.strokeStyle = "#ff6389";
+      context.shadowColor = "#ff456f";
+      context.shadowBlur = 16;
+      context.lineWidth = 2;
+      context.beginPath();
+      context.arc(0, 0, radius + 11, 0, Math.PI * 2);
+      context.stroke();
+      context.shadowBlur = 0;
+    }
 
     if (selected) {
       context.save();
@@ -1198,6 +1619,13 @@
     loadLevel,
     update,
     render,
+    createRail,
+    drawRail,
+    updateRail,
+    connectNodes,
+    disconnectNodes,
+    getRailById,
+    getCurrentRails: () => currentRails,
     pauseGame,
     resumeGame,
     completeLevel,

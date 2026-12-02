@@ -41,12 +41,19 @@
     nodeConnection: document.getElementById("nodeConnection"),
     nodeFlow: document.getElementById("nodeFlow"),
     nodeSelection: document.getElementById("nodeSelection"),
+    railTotal: document.getElementById("railTotal"),
+    railActive: document.getElementById("railActive"),
+    railInactive: document.getElementById("railInactive"),
+    connectionStart: document.getElementById("connectionStart"),
+    connectionDestination: document.getElementById("connectionDestination"),
+    networkStatus: document.getElementById("networkStatus"),
     pauseOverlay: document.getElementById("pauseOverlay"),
     notifications: document.getElementById("gameNotifications"),
   };
 
   const notificationDefaults = {
     "connection-success": "Connection established.",
+    "connection-disconnected": "Connection removed.",
     "invalid-movement": "That movement is not available.",
     "charge-conflict": "Charge types are incompatible.",
     "pressure-warning": "Chamber pressure is outside the safe range.",
@@ -373,6 +380,23 @@
     setText(elements.nodeSelection, selectionStatus);
   }
 
+  function updateRailInfo() {
+    const total = Math.max(0, game.state.totalRails);
+    const active = Math.min(total, Math.max(0, game.state.activeConnections));
+    setText(elements.railTotal, total);
+    setText(elements.railActive, active);
+    setText(elements.railInactive, total - active);
+    setText(elements.connectionStart, game.state.connectionStartNodeId || "—");
+    setText(
+      elements.connectionDestination,
+      game.state.connectionDestinationNodeId || "—",
+    );
+    setText(
+      elements.networkStatus,
+      String(game.state.networkStatus || "STANDBY").toUpperCase(),
+    );
+  }
+
   function updateControls() {
     const state = game.state;
     const buttonLabels = {
@@ -620,6 +644,7 @@
     updateTimer();
     updateScoreAndStatus();
     updateNodeInfo(level);
+    updateRailInfo();
     updateControls();
     updateScreenNotifications();
     updateLevelCards();
