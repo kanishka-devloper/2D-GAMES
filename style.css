@@ -2,6 +2,40 @@
   box-sizing: border-box;
 }
 
+.pause-card #pauseLevelInfo {
+  color: #b7f4ed;
+  font-size: 10px;
+  line-height: 1.4;
+  letter-spacing: 0.08em;
+}
+
+.mode-badge {
+  width: fit-content;
+  padding: 2px 6px;
+  border: 1px solid rgba(95, 220, 216, 0.32);
+  border-radius: 999px;
+  background: rgba(34, 157, 151, 0.12);
+  color: #9cfff0;
+  font-size: 7px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+}
+
+@keyframes star-reward {
+  0% {
+    opacity: 0;
+    transform: translateY(7px) scale(0.78);
+  }
+  62% {
+    opacity: 1;
+    transform: translateY(-2px) scale(1.12);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 html,
 body {
   width: 100%;
@@ -11,10 +45,38 @@ body {
   overflow: hidden;
 }
 
+.network-details dd#comboStatus {
+  color: #dfc3ff;
+}
+
 body {
   background: #031321;
   color: #d7fbff;
   font-family: Arial, Helvetica, sans-serif;
+}
+
+.mission-star-rating {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  color: #ffe193;
+}
+
+.mission-star-rating[hidden] {
+  display: none;
+}
+
+.mission-star-rating span {
+  color: #ffd978;
+  font-size: 22px;
+  letter-spacing: 0.13em;
+  text-shadow: 0 0 12px rgba(255, 217, 120, 0.42);
+  animation: star-reward 680ms cubic-bezier(0.2, 0.8, 0.25, 1) both;
+}
+
+.mission-star-rating strong {
+  font-size: 8px;
+  letter-spacing: 0.14em;
 }
 
 button,
@@ -23,7 +85,9 @@ select {
 }
 
 button:focus-visible,
-select:focus-visible {
+select:focus-visible,
+input:focus-visible,
+#gameCanvas:focus-visible {
   outline: 2px solid #a68aff;
   outline-offset: 3px;
 }
@@ -66,7 +130,7 @@ select:focus-visible {
   overflow: hidden;
   color: #d7fbff;
   font-size: clamp(10px, 1vw, 14px);
-  pointer-events: none;
+  pointer-events: auto;
 }
 
 .hud-panel {
@@ -232,7 +296,19 @@ select:focus-visible {
   font-size: 10px;
 }
 
-#displayScale option {
+#difficultyMode {
+  min-width: 154px;
+  padding: 8px 7px;
+  border: 1px solid rgba(100, 206, 221, 0.3);
+  border-radius: 6px;
+  background: #08283b;
+  color: #c8f6f7;
+  cursor: pointer;
+  font-size: 10px;
+}
+
+#displayScale option,
+#difficultyMode option {
   background: #08283b;
   color: #d7fbff;
 }
@@ -266,6 +342,24 @@ select:focus-visible {
   border-color: rgba(113, 250, 245, 0.72);
   background: rgba(13, 64, 77, 0.95);
   box-shadow: 0 0 15px rgba(45, 217, 221, 0.18);
+}
+
+.hud-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.52;
+  transform: none;
+}
+
+.hint-button {
+  border-color: rgba(195, 151, 255, 0.56);
+  background: rgba(53, 38, 89, 0.82);
+  color: #e2d0ff;
+}
+
+.hint-button span {
+  margin-left: 3px;
+  color: #a9fff1;
+  font-variant-numeric: tabular-nums;
 }
 
 .primary-button {
@@ -675,6 +769,26 @@ select:focus-visible {
   background: #ffd36a;
 }
 
+.game-notification[data-type="hint-provided"],
+.game-notification[data-type="hint-limit"] {
+  border-color: rgba(194, 151, 255, 0.6);
+  color: #f0e5ff;
+}
+
+.game-notification[data-type="hint-provided"]::before,
+.game-notification[data-type="hint-limit"]::before {
+  background: #c99dff;
+}
+
+.game-notification[data-type="connection-combo"] {
+  border-color: rgba(255, 213, 122, 0.62);
+  color: #fff0c2;
+}
+
+.game-notification[data-type="connection-combo"]::before {
+  background: #ffd77a;
+}
+
 .pause-overlay {
   position: absolute;
   z-index: 4;
@@ -691,14 +805,17 @@ select:focus-visible {
 
 .pause-card {
   position: relative;
-  width: min(330px, 42%);
+  width: min(410px, 62%);
+  max-height: calc(100% - 24px);
   display: grid;
   justify-items: center;
-  gap: 8px;
-  padding: 25px 20px;
+  gap: 7px;
+  overflow: auto;
+  padding: 20px;
   border-color: rgba(163, 128, 242, 0.44);
   border-radius: 14px;
   text-align: center;
+  pointer-events: auto;
 }
 
 .pause-card p {
@@ -714,9 +831,60 @@ select:focus-visible {
   letter-spacing: 0.08em;
 }
 
-.pause-card span:last-child {
+.pause-card > span:not(.pause-orbit) {
   color: #88aebd;
   font-size: 11px;
+}
+
+.pause-card h2 {
+  margin: 0;
+  color: #d5faff;
+  font-size: clamp(18px, 2vw, 26px);
+  letter-spacing: 0.08em;
+}
+
+.pause-actions {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  margin-top: 7px;
+}
+
+.pause-actions .screen-button {
+  min-height: 34px;
+  padding-inline: 8px;
+  font-size: 8px;
+}
+
+.pause-actions .screen-button-primary,
+.pause-actions > button:last-child,
+.pause-volume {
+  grid-column: 1 / -1;
+}
+
+.pause-volume {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+  color: #94bdc6;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+}
+
+.pause-volume input {
+  width: 100%;
+  accent-color: #59e7d6;
+  cursor: pointer;
+}
+
+.pause-volume output {
+  min-width: 34px;
+  color: #a8fff3;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
 }
 
 .mission-result-overlay {
@@ -1181,6 +1349,20 @@ select:focus-visible {
     box-shadow 170ms ease;
 }
 
+.daily-menu-button {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 4px;
+}
+
+.daily-menu-button small {
+  color: #8eddd7;
+  font-size: 7px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
 .screen-button:hover,
 .back-button:hover,
 .preference-toggle:hover {
@@ -1556,6 +1738,31 @@ select:focus-visible {
   letter-spacing: 0.12em;
 }
 
+.level-card-rating {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  margin: 0 0 9px;
+  color: #ffd879;
+}
+
+.level-card-rating > span {
+  overflow: hidden;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+.level-card-rating strong {
+  color: #e6d4a0;
+  font-size: 7px;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
 .level-card-bottom {
   margin-top: auto;
   padding-top: 10px;
@@ -1564,6 +1771,85 @@ select:focus-visible {
   font-size: 8px;
   font-weight: 800;
   letter-spacing: 0.1em;
+}
+
+.daily-challenge-screen {
+  justify-content: flex-start;
+}
+
+.daily-challenge-card {
+  width: min(620px, 100%);
+  align-self: center;
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  margin: auto;
+  padding: clamp(20px, 4vw, 38px);
+  border: 1px solid rgba(112, 233, 220, 0.34);
+  border-radius: 14px;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(86, 216, 246, 0.12), transparent 58%),
+    linear-gradient(145deg, rgba(7, 37, 57, 0.95), rgba(4, 20, 40, 0.94));
+  box-shadow: inset 0 1px 0 rgba(220, 255, 255, 0.08), 0 12px 32px rgba(0, 0, 0, 0.28);
+  text-align: center;
+}
+
+.daily-challenge-card > p,
+.daily-challenge-objective {
+  margin: 0;
+}
+
+.daily-challenge-card h3 {
+  margin: 0;
+  color: #e0ffff;
+  font-size: clamp(18px, 2.8vw, 28px);
+  letter-spacing: 0.09em;
+}
+
+.daily-challenge-card > p:not(.screen-eyebrow) {
+  color: #98bdc6;
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.daily-challenge-objective {
+  width: 100%;
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid rgba(112, 233, 220, 0.19);
+  border-radius: 8px;
+  background: rgba(3, 18, 36, 0.55);
+}
+
+.daily-challenge-objective span {
+  color: #70d6d3;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.15em;
+}
+
+.daily-challenge-objective strong {
+  color: #d0f4f6;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.daily-challenge-record {
+  color: #b6d7dc !important;
+  font-size: 9px !important;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+}
+
+.daily-challenge-note {
+  max-width: 470px;
+  color: #86aeb8 !important;
+  font-size: 9px !important;
+}
+
+.daily-challenge-card .screen-button-primary {
+  width: min(320px, 100%);
 }
 
 .level-card-action {
@@ -1764,6 +2050,68 @@ select:focus-visible {
   flex: 1;
   flex-direction: column;
   gap: 10px;
+}
+
+.player-statistics {
+  display: grid;
+  gap: 9px;
+}
+
+.player-statistics-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.player-statistics-grid .progress-metric {
+  min-height: 66px;
+  gap: 6px;
+  padding: 9px 10px;
+}
+
+.player-statistics-grid .progress-metric > span:first-child {
+  font-size: 8px;
+  line-height: 1.35;
+}
+
+.player-statistics-grid .progress-metric > strong {
+  font-size: 16px;
+}
+
+.level-performance {
+  display: grid;
+  gap: 9px;
+}
+
+.level-performance-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.level-performance-card {
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid rgba(88, 208, 218, 0.2);
+  border-radius: 8px;
+  background: rgba(5, 24, 43, 0.72);
+}
+
+.level-performance-card strong {
+  overflow: hidden;
+  color: #d7fbff;
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.level-performance-card span {
+  color: #b8d5d9;
+  font-size: 8px;
+  line-height: 1.4;
 }
 
 .achievement-heading {
@@ -2295,6 +2643,13 @@ select:focus-visible {
     font-size: 8px;
   }
 
+  #difficultyMode {
+    min-width: 108px;
+    max-width: 45%;
+    padding: 6px 4px;
+    font-size: 8px;
+  }
+
   .volume-control {
     width: 44%;
     gap: 5px;
@@ -2314,6 +2669,70 @@ select:focus-visible {
     gap: 7px;
     padding: 18px 14px;
   }
+
+  .daily-challenge-card {
+    gap: 8px;
+    padding: 13px;
+  }
+
+  .daily-challenge-card > p:not(.screen-eyebrow) {
+    font-size: 9px;
+  }
+
+  .daily-challenge-objective {
+    padding: 8px;
+  }
+
+  .daily-challenge-objective strong {
+    font-size: 9px;
+  }
+
+  .player-statistics-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+  }
+
+  .level-performance-grid {
+    grid-template-columns: 1fr;
+    gap: 5px;
+  }
+
+  .player-statistics-grid .progress-metric {
+    min-height: 48px;
+    gap: 4px;
+    padding: 6px;
+  }
+
+  .player-statistics-grid .progress-metric > span:first-child {
+    font-size: 8px;
+  }
+
+  .player-statistics-grid .progress-metric > strong {
+    font-size: 12px;
+  }
+
+  .pause-card {
+    width: min(390px, 94%);
+    gap: 5px;
+    padding: 10px;
+  }
+
+  .pause-orbit {
+    width: 20px;
+    height: 20px;
+  }
+
+  .pause-actions {
+    gap: 4px;
+    margin-top: 3px;
+  }
+
+  .pause-actions .screen-button {
+    min-height: 28px;
+    padding-inline: 5px;
+    font-size: 7px;
+  }
+
 
   .mission-result-message {
     font-size: 10px;

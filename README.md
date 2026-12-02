@@ -31,13 +31,24 @@ next one. Progress and preferences are saved in the browser.
   credits/project showcase, progress dashboard, pause, and victory screens.
 - Six event-based achievements, unlocked only by a successful connection or
   completion of the corresponding level.
+- Easy, Normal, and Hard difficulty modes that adjust level timers, hint
+  allowances, and supported resource limits.
+- Contextual, difficulty-limited hints and a three-star result rating based on
+  hint use, connection efficiency, and remaining time.
+- Consecutive-connection combo feedback with capped score bonuses.
+- An optional date-seeded daily challenge with independent completion, score,
+  and star records; it does not change campaign progression.
+- Persistent campaign statistics for attempts, completions, successful
+  connections, hints, stars, each level's best performance, and a separate
+  daily challenge completion total.
 - Responsive 1280×720 logical canvas scaling.
 - Saved 100%, 90%, and 80% display-scale preferences without changing the
   logical game resolution.
 - Optional synthesized ambient audio and sound effects, enabled after the first
   user interaction and controlled by saved sound, music, and volume settings.
-- Local browser save data for level progression, achievements, best score,
-  audio preferences, and display scale.
+- Local browser save data for level progression, difficulty, daily challenge,
+  achievements, level ratings, statistics, audio preferences, and display
+  scale.
 
 ## Levels
 
@@ -116,11 +127,21 @@ deployment. Audio begins only after a click or other user interaction.
 6. Use **Pause Dive** to pause. **Settings** adjusts audio and display scale or
    resets progression; reset confirmation preserves audio and display
    preferences.
-7. **Progress** shows completed sectors, highest unlocked sector, best score,
-   completion percentage, and earned achievements. The game tracks a best
-   score, not a cumulative campaign score.
-8. **Credits** contains the project overview and technical showcase. No
+7. Choose **Easy**, **Normal**, or **Hard** in Settings. Hint allowances are 3,
+   2, and 1 per run, respectively. Hints describe a current objective without
+   providing a complete route.
+8. Use **Hint** for a contextual hint. Successful consecutive connections
+   build a combo; an incorrect connection or disconnect resets it.
+9. **Daily Challenge** offers a UTC-date-seeded level. Its records are separate
+   from campaign completion and unlocks.
+10. **Progress** shows completed sectors, highest unlocked sector, best score,
+    completion percentage, level stars, statistics, and earned achievements.
+    The game tracks a best score, not a cumulative campaign score.
+11. **Credits** contains the project overview and technical showcase. No
    developer name or third-party assets are identified in the project.
+12. During a dive, focus the game canvas and use **Arrow keys** to move node
+    focus, **Enter** or **Space** to select, **H** to request a hint, and
+    **Escape** to pause or resume. The on-screen controls remain available.
 
 Progress is stored per browser and site origin. A local save does not
 automatically carry over to the GitHub Pages origin.
@@ -147,7 +168,7 @@ No deployment was initiated as part of this preparation.
 
 - Add focused automated regression tests for progression and level objectives.
 - Add optional, properly licensed music or authored audio assets if desired.
-- Expand keyboard-only gameplay and accessibility testing.
+- Extend keyboard-only gameplay beyond node selection and pause controls.
 - Add additional visual settings while retaining the lightweight static setup.
 
 ## Credits and asset acknowledgements

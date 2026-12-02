@@ -6,7 +6,16 @@
     gameplayHud: document.getElementById("gameplayHud"),
     mainMenuScreen: document.getElementById("mainMenuScreen"),
     levelSelectScreen: document.getElementById("levelSelectScreen"),
+    dailyChallengeScreen: document.getElementById("dailyChallengeScreen"),
     levelCards: document.getElementById("levelCards"),
+    dailyMenuStatus: document.getElementById("dailyMenuStatus"),
+    dailyChallengeDate: document.getElementById("dailyChallengeDate"),
+    dailyChallengeStatus: document.getElementById("dailyChallengeStatus"),
+    dailyChallengeLevelName: document.getElementById("dailyChallengeLevelName"),
+    dailyChallengeDescription: document.getElementById("dailyChallengeDescription"),
+    dailyChallengeObjective: document.getElementById("dailyChallengeObjective"),
+    dailyChallengeRecord: document.getElementById("dailyChallengeRecord"),
+    dailyChallengeStart: document.getElementById("dailyChallengeStart"),
     howToScreen: document.getElementById("howToScreen"),
     settingsScreen: document.getElementById("settingsScreen"),
     progressScreen: document.getElementById("progressScreen"),
@@ -20,14 +29,27 @@
     campaignProgressFill: document.getElementById("campaignProgressFill"),
     achievementCount: document.getElementById("achievementCount"),
     achievementCards: document.getElementById("achievementCards"),
+    statTotalCompletions: document.getElementById("statTotalCompletions"),
+    statTotalAttempts: document.getElementById("statTotalAttempts"),
+    statTotalConnections: document.getElementById("statTotalConnections"),
+    statTotalHints: document.getElementById("statTotalHints"),
+    statTotalStars: document.getElementById("statTotalStars"),
+    statDailyCompletions: document.getElementById("statDailyCompletions"),
+    levelPerformanceCards: document.getElementById("levelPerformanceCards"),
     resetDialog: document.getElementById("resetProgressDialog"),
     masterVolume: document.getElementById("masterVolume"),
     masterVolumeValue: document.getElementById("masterVolumeValue"),
+    pauseMasterVolume: document.getElementById("pauseMasterVolume"),
+    pauseMasterVolumeValue: document.getElementById("pauseMasterVolumeValue"),
     displayScale: document.getElementById("displayScale"),
+    difficultyMode: document.getElementById("difficultyMode"),
     levelNumber: document.getElementById("levelNumber"),
     levelName: document.getElementById("levelName"),
     levelDifficulty: document.getElementById("levelDifficulty"),
+    activeModeBadge: document.getElementById("activeModeBadge"),
     levelSelect: document.getElementById("levelSelect"),
+    hintButton: document.getElementById("hintButton"),
+    hintCount: document.getElementById("hintCount"),
     pauseButton: document.getElementById("pauseButton"),
     soundButton: document.getElementById("soundButton"),
     pressurePanel: document.getElementById("pressurePanel"),
@@ -63,7 +85,9 @@
     missionObjective: document.getElementById("missionObjective"),
     chargeReserve: document.getElementById("chargeReserve"),
     barrierStatus: document.getElementById("barrierStatus"),
+    comboStatus: document.getElementById("comboStatus"),
     pauseOverlay: document.getElementById("pauseOverlay"),
+    pauseLevelInfo: document.getElementById("pauseLevelInfo"),
     resultOverlay: document.getElementById("missionResultOverlay"),
     resultSigil: document.getElementById("missionResultSigil"),
     resultKicker: document.getElementById("missionResultKicker"),
@@ -74,6 +98,9 @@
       "#missionCompletionStatus [data-completion-level]",
     ),
     resultScore: document.getElementById("missionResultScore"),
+    missionStarRating: document.getElementById("missionStarRating"),
+    missionStars: document.getElementById("missionStars"),
+    missionStarCount: document.getElementById("missionStarCount"),
     resultPrimary: document.getElementById("missionResultPrimary"),
     notifications: document.getElementById("gameNotifications"),
   };
@@ -88,6 +115,9 @@
     "sterilization-progress": "Sterilization progress updated.",
     "level-completion": "Level complete.",
     "level-guidance": "Follow the mission objective to complete this sector.",
+    "hint-provided": "A puzzle hint is available.",
+    "hint-limit": "No hints remain for this dive.",
+    "connection-combo": "Consecutive connection combo.",
     "barrier-warning": "Tidal gate closed. Wait for the opening.",
     "dive-failure": "Dive failed. Retry to reconfigure the network.",
     "achievement-unlocked": "Achievement unlocked.",
@@ -101,6 +131,7 @@
   let cardSignature = "";
   let achievementSignature = "";
   let progressDashboardSignature = "";
+  let dailyPresentationSignature = "";
   let previousMenuScreen = game.screens.MAIN_MENU;
 
   function setText(element, value) {
@@ -138,6 +169,7 @@
   function renderLevelCard(level) {
     const completed = game.state.completedLevels.includes(level.id);
     const locked = !game.state.unlockedLevels.includes(level.id);
+    const stars = game.getBestStars(level.id);
     const card = document.createElement("button");
     card.type = "button";
     card.className = "level-card";
@@ -146,7 +178,7 @@
     card.setAttribute("aria-disabled", String(locked));
     card.setAttribute(
       "aria-label",
-      `Level ${level.id}, ${level.name}, ${locked ? "locked" : completed ? "completed" : "available"}`,
+      `Level ${level.id}, ${level.name}, ${locked ? "locked" : completed ? "completed" : "available"}, best rating ${stars} of 3 stars`,
     );
 
     const top = document.createElement("span");
@@ -184,6 +216,16 @@
     objective.className = "level-card-objective";
     objective.textContent = level.objective;
 
+    const rating = document.createElement("span");
+    rating.className = "level-card-rating";
+    rating.setAttribute("aria-label", `Best rating: ${stars} of 3 stars`);
+    const starGlyphs = document.createElement("span");
+    starGlyphs.setAttribute("aria-hidden", "true");
+    starGlyphs.textContent = `${"★".repeat(stars)}${"☆".repeat(3 - stars)}`;
+    const starLabel = document.createElement("strong");
+    starLabel.textContent = `${stars}/3 STARS`;
+    rating.append(starGlyphs, starLabel);
+
     const bottom = document.createElement("span");
     bottom.className = "level-card-bottom";
     const action = document.createElement("span");
@@ -198,7 +240,7 @@
     arrow.textContent = locked ? "• • •" : "→";
     bottom.append(action, arrow);
 
-    card.append(top, title, difficulty, description, objective, bottom);
+    card.append(top, title, difficulty, description, objective, rating, bottom);
     return card;
   }
 
@@ -206,6 +248,7 @@
     const signature = [
       game.state.unlockedLevels.join(","),
       game.state.completedLevels.join(","),
+      game.levels.map((level) => game.getBestStars(level.id)).join(","),
     ].join("|");
     if (signature === cardSignature) {
       return;
@@ -217,12 +260,73 @@
     );
   }
 
+  function updateDailyChallenge() {
+    const challenge = game.getDailyChallenge();
+    const signature = [
+      challenge.date,
+      challenge.levelId,
+      challenge.completed,
+      challenge.attempts,
+      challenge.hintsUsed,
+      challenge.bestScore,
+      challenge.bestStars,
+    ].join("|");
+    if (signature === dailyPresentationSignature) {
+      return;
+    }
+    dailyPresentationSignature = signature;
+
+    const dateLabel = new Date(
+      `${challenge.date}T00:00:00.000Z`,
+    ).toLocaleDateString(undefined, {
+      timeZone: "UTC",
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+    });
+    const status = challenge.completed ? "COMPLETED TODAY" : "NOT COMPLETED TODAY";
+    setText(elements.dailyMenuStatus, `LEVEL ${String(challenge.levelId).padStart(2, "0")} · ${challenge.completed ? "COMPLETE" : "READY"}`);
+    setText(elements.dailyChallengeDate, `${dateLabel.toUpperCase()} · UTC`);
+    setText(elements.dailyChallengeStatus, status);
+    setText(elements.dailyChallengeLevelName, challenge.levelName.toUpperCase());
+    setText(elements.dailyChallengeDescription, challenge.description);
+    setText(elements.dailyChallengeObjective, challenge.objective);
+    setText(
+      elements.dailyChallengeRecord,
+      `ATTEMPTS ${challenge.attempts} · BEST SCORE ${challenge.bestScore} · BEST RATING ${challenge.bestStars}/3 STARS`,
+    );
+    setText(
+      elements.dailyChallengeStart,
+      challenge.completed ? "REPLAY DAILY DIVE" : "START DAILY DIVE",
+    );
+    elements.dailyChallengeStart.setAttribute(
+      "aria-label",
+      `${challenge.completed ? "Replay" : "Start"} today's daily challenge: ${challenge.levelName}`,
+    );
+  }
+
   function updateProgressDashboard() {
+    const statistics = game.state.statistics;
+    const bestPerformanceSignature = Object.entries(
+      statistics.bestPerformanceByLevel,
+    )
+      .map(
+        ([levelId, performance]) =>
+          `${levelId}:${performance.stars}:${performance.score}:${performance.timeRemaining}:${performance.hintsUsed}:${performance.difficultyMode}`,
+      )
+      .join(",");
     const progressSignature = [
       game.state.completedLevels.join(","),
       game.state.unlockedLevels.join(","),
       game.getBestScore(),
       game.state.achievements.join(","),
+      statistics.totalLevelsCompleted,
+      statistics.totalAttempts,
+      statistics.totalSuccessfulConnections,
+      statistics.totalHintsUsed,
+      statistics.totalStarsEarned,
+      game.state.dailyChallengeCompletions,
+      bestPerformanceSignature,
     ].join("|");
     if (progressSignature === progressDashboardSignature) {
       return;
@@ -246,6 +350,24 @@
     setText(elements.progressBestScore, game.getBestScore());
     setText(elements.completionPercent, `${completion}%`);
     setText(elements.progressPercent, `${completion}%`);
+    setText(
+      elements.statTotalCompletions,
+      statistics.totalLevelsCompleted,
+    );
+    setText(elements.statTotalAttempts, statistics.totalAttempts);
+    setText(
+      elements.statTotalConnections,
+      statistics.totalSuccessfulConnections,
+    );
+    setText(elements.statTotalHints, statistics.totalHintsUsed);
+    setText(elements.statTotalStars, statistics.totalStarsEarned);
+    setText(
+      elements.statDailyCompletions,
+      game.state.dailyChallengeCompletions,
+    );
+    elements.levelPerformanceCards.replaceChildren(
+      ...game.levels.map((level) => renderLevelPerformance(level)),
+    );
     elements.campaignProgressBar.setAttribute(
       "aria-valuenow",
       String(completion),
@@ -297,6 +419,34 @@
     );
   }
 
+  function renderLevelPerformance(level) {
+    const performance =
+      game.state.statistics.bestPerformanceByLevel[level.id] || null;
+    const card = document.createElement("article");
+    card.className = "level-performance-card";
+
+    const title = document.createElement("strong");
+    title.textContent = `LEVEL ${String(level.id).padStart(2, "0")} · ${level.name.toUpperCase()}`;
+    card.append(title);
+
+    const detail = document.createElement("span");
+    if (performance) {
+      const stars = `${"★".repeat(performance.stars)}${"☆".repeat(3 - performance.stars)}`;
+      const time = level.timerEnabled
+        ? ` · ${formatTime(performance.timeRemaining)} LEFT`
+        : "";
+      detail.textContent = `${stars} · SCORE ${performance.score} · ${performance.hintsUsed} HINTS · ${performance.difficultyMode}${time}`;
+      detail.setAttribute(
+        "aria-label",
+        `${performance.stars} stars, score ${performance.score}, ${performance.hintsUsed} hints, ${performance.difficultyMode.toLowerCase()} difficulty${level.timerEnabled ? `, ${formatTime(performance.timeRemaining)} remaining` : ""}`,
+      );
+    } else {
+      detail.textContent = "NO COMPLETION RECORDED";
+    }
+    card.append(detail);
+    return card;
+  }
+
   function updateLevelInfo(level) {
     if (!level) {
       return;
@@ -305,6 +455,10 @@
     setText(elements.levelNumber, String(level.id).padStart(2, "0"));
     setText(elements.levelName, level.name);
     setText(elements.levelDifficulty, level.difficulty.toUpperCase());
+    setText(
+      elements.activeModeBadge,
+      game.state.activeDifficultyMode || game.state.difficultyMode,
+    );
   }
 
   function updatePressure(level) {
@@ -361,6 +515,7 @@
     const screen = game.state.currentScreen;
     const status =
       screen === game.screens.LEVEL_COMPLETE ||
+      screen === game.screens.DAILY_COMPLETE ||
       screen === game.screens.FINAL_VICTORY
         ? "COMPLETE"
         : percentage >= 100
@@ -405,6 +560,7 @@
       state.currentScreen === game.screens.PAUSED ||
       state.currentScreen === game.screens.GAME_OVER ||
       state.currentScreen === game.screens.LEVEL_COMPLETE ||
+      state.currentScreen === game.screens.DAILY_COMPLETE ||
       state.currentScreen === game.screens.FINAL_VICTORY;
     const timerEnabled = Boolean(level?.timerEnabled);
     const showTimer = hasTimer && timerEnabled;
@@ -423,6 +579,7 @@
             ? "PRESSURE FAILURE"
             : "TIME EXPIRED"
           : state.currentScreen === game.screens.LEVEL_COMPLETE ||
+              state.currentScreen === game.screens.DAILY_COMPLETE ||
               state.currentScreen === game.screens.FINAL_VICTORY
             ? timerEnabled
               ? "TIME AT COMPLETION"
@@ -444,10 +601,12 @@
       [game.screens.MAIN_MENU]: "READY",
       [game.screens.LEVEL_SELECT]: "READY",
       [game.screens.HOW_TO_PLAY]: "READY",
+      [game.screens.DAILY_CHALLENGE]: "DAILY DIVE",
       [game.screens.SETTINGS]: "SETTINGS",
       [game.screens.PLAYING]: "ACTIVE",
       [game.screens.PAUSED]: "PAUSED",
       [game.screens.LEVEL_COMPLETE]: "COMPLETE",
+      [game.screens.DAILY_COMPLETE]: "DAILY COMPLETE",
       [game.screens.GAME_OVER]:
         game.state.networkStatus === "PRESSURE FAILURE"
           ? "PRESSURE FAILURE"
@@ -553,6 +712,7 @@
         ? "NOT ACTIVE"
         : `${openBarriers}/${barriers.length} OPEN`,
     );
+    setText(elements.comboStatus, `${game.state.comboCount}×`);
   }
 
   function updateControls() {
@@ -566,18 +726,40 @@
       [game.screens.LEVEL_COMPLETE]: "NEXT LEVEL",
       [game.screens.GAME_OVER]: "RETRY DIVE",
       [game.screens.FINAL_VICTORY]: "REPLAY FINAL",
+      [game.screens.DAILY_COMPLETE]: "REPLAY DAILY",
     };
 
     setText(
       elements.pauseButton,
-      buttonLabels[state.currentScreen] || "START DIVE",
+      state.currentScreen === game.screens.GAME_OVER &&
+        state.activeMode === "DAILY"
+        ? "RETRY DAILY"
+        : buttonLabels[state.currentScreen] || "START DIVE",
     );
+    const hintStatus = game.getHintStatus();
+    setText(
+      elements.hintCount,
+      `${hintStatus.remaining}/${hintStatus.limit}`,
+    );
+    elements.hintButton.disabled = state.currentScreen !== game.screens.PLAYING;
+    elements.hintButton.setAttribute(
+      "aria-label",
+      `Request a hint. ${hintStatus.remaining} of ${hintStatus.limit} remaining.`,
+    );
+    elements.difficultyMode.value = state.difficultyMode;
     elements.soundButton.setAttribute(
       "aria-pressed",
       String(state.soundEnabled),
     );
     setText(elements.soundButton, state.soundEnabled ? "SOUND ON" : "SOUND OFF");
     elements.pauseOverlay.hidden = state.currentScreen !== game.screens.PAUSED;
+    const level = getCurrentLevel();
+    setText(
+      elements.pauseLevelInfo,
+      level
+        ? `LEVEL ${String(level.id).padStart(2, "0")} · ${level.name.toUpperCase()} · ${state.activeDifficultyMode}`
+        : "NO ACTIVE LEVEL",
+    );
 
     for (const button of document.querySelectorAll("[data-sound-toggle]")) {
       const label = state.soundEnabled ? "SOUND ON" : "SOUND OFF";
@@ -593,7 +775,11 @@
     if (elements.masterVolume.value !== String(volumePercent)) {
       elements.masterVolume.value = String(volumePercent);
     }
+    if (elements.pauseMasterVolume.value !== String(volumePercent)) {
+      elements.pauseMasterVolume.value = String(volumePercent);
+    }
     setText(elements.masterVolumeValue, `${volumePercent}%`);
+    setText(elements.pauseMasterVolumeValue, `${volumePercent}%`);
     if (elements.displayScale.value !== String(state.displayScale)) {
       elements.displayScale.value = String(state.displayScale);
     }
@@ -605,6 +791,7 @@
       game.screens.PLAYING,
       game.screens.PAUSED,
       game.screens.LEVEL_COMPLETE,
+      game.screens.DAILY_COMPLETE,
       game.screens.GAME_OVER,
       game.screens.FINAL_VICTORY,
     ];
@@ -612,6 +799,8 @@
     elements.gameplayHud.hidden = !gameScreens.includes(screen);
     elements.mainMenuScreen.hidden = screen !== game.screens.MAIN_MENU;
     elements.levelSelectScreen.hidden = screen !== game.screens.LEVEL_SELECT;
+    elements.dailyChallengeScreen.hidden =
+      screen !== game.screens.DAILY_CHALLENGE;
     elements.howToScreen.hidden = screen !== game.screens.HOW_TO_PLAY;
     elements.settingsScreen.hidden = screen !== game.screens.SETTINGS;
     elements.progressScreen.hidden = screen !== game.screens.PROGRESS;
@@ -621,9 +810,10 @@
 
   function updateResultOverlay(screen) {
     const isComplete = screen === game.screens.LEVEL_COMPLETE;
+    const isDailyComplete = screen === game.screens.DAILY_COMPLETE;
     const isGameOver = screen === game.screens.GAME_OVER;
     const isVictory = screen === game.screens.FINAL_VICTORY;
-    const visible = isComplete || isGameOver || isVictory;
+    const visible = isComplete || isDailyComplete || isGameOver || isVictory;
     const level = getCurrentLevel();
     elements.resultOverlay.hidden = !visible;
     const allLevelsCompleted =
@@ -632,6 +822,19 @@
         game.state.completedLevels.includes(candidate.id),
       );
     elements.resultCompletionStatus.hidden = !allLevelsCompleted;
+    elements.missionStarRating.hidden = !(isComplete || isDailyComplete);
+    if (isComplete || isDailyComplete) {
+      const stars = Math.max(0, Math.min(3, game.state.earnedStars));
+      setText(
+        elements.missionStars,
+        `${"★".repeat(stars)}${"☆".repeat(3 - stars)}`,
+      );
+      setText(elements.missionStarCount, `${stars} / 3 STARS`);
+      elements.missionStarRating.setAttribute(
+        "aria-label",
+        `Earned ${stars} of 3 stars`,
+      );
+    }
     if (isVictory) {
       for (const indicator of elements.resultCompletionLevels) {
         const completed = game.state.completedLevels.includes(
@@ -658,22 +861,32 @@
       elements.resultKicker,
       isVictory
         ? "REEF NETWORK RESTORED"
+        : isDailyComplete
+          ? "DAILY SYSTEM // COMPLETE"
         : isGameOver
           ? "DIVE REPORT // FAILED"
           : "DIVE REPORT // SUCCESS",
     );
     setText(
       elements.resultTitle,
-      isVictory ? "FINAL VICTORY" : isGameOver ? "DIVE FAILED" : "SECTOR STABLE",
+      isVictory
+        ? "FINAL VICTORY"
+        : isDailyComplete
+          ? "DAILY DIVE COMPLETE"
+          : isGameOver
+            ? "DIVE FAILED"
+            : "SECTOR STABLE",
     );
     setText(
       elements.resultMessage,
       isVictory
         ? "All five sectors are restored. The reef network is stable."
+        : isDailyComplete
+          ? "Today's seeded challenge is complete. Campaign unlocks and statistics remain unchanged."
         : isGameOver
           ? game.state.networkStatus === "PRESSURE FAILURE"
-            ? "Pressure exceeded safe limits. Reconfigure the network and retry."
-            : "Time expired before sterilization finished. Reconfigure the network and retry."
+            ? `Pressure exceeded safe limits. Reconfigure the network and retry.${game.state.activeMode === "DAILY" ? " Today's challenge remains available." : ""}`
+            : `Time expired before sterilization finished. Reconfigure the network and retry.${game.state.activeMode === "DAILY" ? " Today's challenge remains available." : ""}`
           : `${level.name} complete. Sector ${String(level.id + 1).padStart(2, "0")} is now unlocked.`,
     );
     setText(elements.resultScore, Math.floor(game.state.score));
@@ -683,7 +896,11 @@
         ? "NEXT SECTOR"
         : isVictory
           ? "REPLAY FINAL SECTOR"
-          : "RETRY SECTOR",
+          : isDailyComplete
+            ? "REPLAY DAILY DIVE"
+            : isGameOver && game.state.activeMode === "DAILY"
+              ? "RETRY DAILY DIVE"
+              : "RETRY SECTOR",
     );
   }
 
@@ -692,13 +909,16 @@
     if (
       screen !== lastScreen &&
       (screen === game.screens.LEVEL_COMPLETE ||
-        screen === game.screens.FINAL_VICTORY)
+        screen === game.screens.FINAL_VICTORY ||
+        screen === game.screens.DAILY_COMPLETE)
     ) {
       const level = getCurrentLevel();
       notify(
         "level-completion",
         screen === game.screens.FINAL_VICTORY
           ? "All five reef sectors are stable. Final victory!"
+          : screen === game.screens.DAILY_COMPLETE
+            ? "Daily challenge complete. Your campaign progress is unchanged."
           : `${level.name} complete. The next level is unlocked.`,
       );
     }
@@ -771,6 +991,9 @@
       case "open-level-select":
         navigateTo(game.screens.LEVEL_SELECT);
         break;
+      case "open-daily-challenge":
+        navigateTo(game.screens.DAILY_CHALLENGE);
+        break;
       case "open-how-to":
         navigateTo(game.screens.HOW_TO_PLAY);
         break;
@@ -791,6 +1014,13 @@
           game.pauseGame();
         } else if (game.state.currentScreen === game.screens.PAUSED) {
           game.resumeGame();
+        } else if (game.state.currentScreen === game.screens.DAILY_COMPLETE) {
+          game.startDailyChallenge();
+        } else if (
+          game.state.currentScreen === game.screens.GAME_OVER &&
+          game.state.activeMode === "DAILY"
+        ) {
+          game.startDailyChallenge();
         } else if (game.state.currentScreen === game.screens.LEVEL_COMPLETE) {
           game.startLevel(game.state.currentLevel + 1);
         } else {
@@ -800,9 +1030,28 @@
       case "continue-result":
         if (game.state.currentScreen === game.screens.LEVEL_COMPLETE) {
           game.startLevel(game.state.currentLevel + 1);
+        } else if (game.state.currentScreen === game.screens.DAILY_COMPLETE) {
+          game.startDailyChallenge();
+        } else if (
+          game.state.currentScreen === game.screens.GAME_OVER &&
+          game.state.activeMode === "DAILY"
+        ) {
+          game.startDailyChallenge();
         } else {
           game.startLevel(game.state.currentLevel);
         }
+        break;
+      case "resume-game":
+        game.resumeGame();
+        break;
+      case "restart-level":
+        game.resetLevel();
+        break;
+      case "hint-game":
+        game.requestHint();
+        break;
+      case "start-daily-challenge":
+        game.startDailyChallenge();
         break;
       case "return-menu":
         game.returnToMenu();
@@ -880,10 +1129,45 @@
   elements.masterVolume.addEventListener("change", () => {
     game.setMasterVolume(Number(elements.masterVolume.value) / 100);
   });
+  elements.pauseMasterVolume.addEventListener("input", () => {
+    game.activateAudio();
+    game.setMasterVolume(Number(elements.pauseMasterVolume.value) / 100, false);
+  });
+  elements.pauseMasterVolume.addEventListener("change", () => {
+    game.setMasterVolume(Number(elements.pauseMasterVolume.value) / 100);
+  });
   elements.displayScale.addEventListener("change", () => {
     game.activateAudio();
     game.playAudioCue("ui");
     game.setDisplayScale(elements.displayScale.value);
+  });
+  elements.difficultyMode.addEventListener("change", () => {
+    game.activateAudio();
+    game.playAudioCue("ui");
+    game.setDifficultyMode(elements.difficultyMode.value);
+  });
+  elements.pauseOverlay.addEventListener("keydown", (event) => {
+    if (event.key !== "Tab") {
+      return;
+    }
+
+    const focusable = [
+      ...elements.pauseOverlay.querySelectorAll(
+        "button:not(:disabled), input:not(:disabled)",
+      ),
+    ];
+    const first = focusable[0];
+    const last = focusable.at(-1);
+    if (!first || !last) {
+      return;
+    }
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
   });
 
   function update() {
@@ -907,6 +1191,7 @@
     updateNodeInfo(level);
     updateRailInfo();
     updateControls();
+    updateDailyChallenge();
     updateScreenNotifications();
     updateLevelCards();
     updateProgressDashboard();

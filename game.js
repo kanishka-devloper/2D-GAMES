@@ -97,13 +97,20 @@
   });
   const ALL_CHARGE_TYPES = Object.keys(CHARGE_PALETTE);
   const SAVE_KEY = "bioluminescentReefSave";
+  const DIFFICULTY_MODIFIERS = Object.freeze({
+    EASY: { timerMultiplier: 1.35, hintLimit: 3, reserveBonus: 1 },
+    NORMAL: { timerMultiplier: 1, hintLimit: 2, reserveBonus: 0 },
+    HARD: { timerMultiplier: 0.85, hintLimit: 1, reserveBonus: -1 },
+  });
   const SCREEN_STATES = Object.freeze({
     MAIN_MENU: "MAIN_MENU",
     LEVEL_SELECT: "LEVEL_SELECT",
     HOW_TO_PLAY: "HOW_TO_PLAY",
+    DAILY_CHALLENGE: "DAILY_CHALLENGE",
     PLAYING: "PLAYING",
     PAUSED: "PAUSED",
     LEVEL_COMPLETE: "LEVEL_COMPLETE",
+    DAILY_COMPLETE: "DAILY_COMPLETE",
     GAME_OVER: "GAME_OVER",
     FINAL_VICTORY: "FINAL_VICTORY",
     SETTINGS: "SETTINGS",
@@ -121,6 +128,7 @@
     achievements: [],
     score: 0,
     timer: 0,
+    initialTimer: 0,
     levelElapsedTime: 0,
     pressure: 1,
     pressureUnsafeTime: 0,
@@ -137,6 +145,15 @@
     isPaused: false,
     gameOver: false,
     isVictory: false,
+    difficultyMode: "NORMAL",
+    activeDifficultyMode: "NORMAL",
+    activeMode: "CAMPAIGN",
+    hintsUsedThisLevel: 0,
+    comboCount: 0,
+    earnedStars: 0,
+    statistics: null,
+    dailyChallengeCompletions: 0,
+    dailyChallenge: null,
     soundEnabled: true,
     musicEnabled: true,
     masterVolume: 0.7,
@@ -151,6 +168,7 @@
   let currentRails = [];
   let currentBarriers = [];
   let hoveredNodeId = null;
+  let keyboardFocusNodeId = null;
   let dragSession = null;
   let pendingStartNodeId = null;
   let invalidNodeIds = new Set();
@@ -190,6 +208,11 @@
       gameState.masterVolume = savedData.masterVolume;
       gameState.displayScale = savedData.displayScale;
       gameState.achievements = savedData.achievements;
+      gameState.difficultyMode = savedData.difficultyMode;
+      gameState.statistics = savedData.statistics;
+      gameState.dailyChallengeCompletions =
+        savedData.dailyChallengeCompletions;
+      gameState.dailyChallenge = savedData.dailyChallenge;
       applyDisplayScale();
       bestScore = savedData.bestScore;
       particles = createParticles();
@@ -371,7 +394,169 @@
     }
   }
 
+  function createEmptyStatistics() {
+    return {
+      totalLevelsCompleted: 0,
+      totalAttempts: 0,
+      totalSuccessfulConnections: 0,
+      totalHintsUsed: 0,
+      totalStarsEarned: 0,
+      bestPerformanceByLevel: {},
+    };
+  }
+
+  function getUtcDateKey() {
+    return new Date().toISOString().slice(0, 10);
+  }
+
+  function createDailyChallengeDefinition(dateKey) {
+    if (
+      typeof dateKey !== "string" ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(dateKey)
+    ) {
+      return null;
+    }
+
+    const date = new Date(`${dateKey}T00:00:00.000Z`);
+    if (
+      !Number.isFinite(date.getTime()) ||
+      date.toISOString().slice(0, 10) !== dateKey
+    ) {
+      return null;
+    }
+
+    let seed = 2166136261;
+    for (const character of dateKey) {
+      seed = Math.imul(seed ^ character.charCodeAt(0), 16777619) >>> 0;
+    }
+
+    return {
+      date: dateKey,
+      seed,
+      levelId: (seed % LEVEL_CONFIGS.length) + 1,
+    };
+  }
+
+  function createDailyChallengeRecord(dateKey) {
+    const definition = createDailyChallengeDefinition(dateKey);
+    if (!definition) {
+      throw new Error(`Invalid daily challenge date: ${dateKey}`);
+    }
+
+    return {
+      ...definition,
+      completed: false,
+      attempts: 0,
+      hintsUsed: 0,
+      bestScore: 0,
+      bestStars: 0,
+    };
+  }
+
+  function normalizeDailyChallenge(saved, today) {
+    const challenge = createDailyChallengeRecord(today);
+    if (
+      !saved ||
+      typeof saved !== "object" ||
+      saved.date !== challenge.date ||
+      saved.seed !== challenge.seed ||
+      saved.levelId !== challenge.levelId
+    ) {
+      return challenge;
+    }
+
+    const safeCount = (value) =>
+      Number.isSafeInteger(value) && value >= 0 ? value : 0;
+    return {
+      ...challenge,
+      completed: saved.completed === true,
+      attempts: safeCount(saved.attempts),
+      hintsUsed: safeCount(saved.hintsUsed),
+      bestScore: safeCount(saved.bestScore),
+      bestStars: Math.min(3, safeCount(saved.bestStars)),
+    };
+  }
+
+  function normalizeStatistics(saved, completedLevels) {
+    const statistics =
+      saved && typeof saved === "object" && !Array.isArray(saved)
+        ? saved
+        : {};
+    const bestPerformanceByLevel = {};
+    const savedPerformance =
+      statistics.bestPerformanceByLevel &&
+      typeof statistics.bestPerformanceByLevel === "object" &&
+      !Array.isArray(statistics.bestPerformanceByLevel)
+        ? statistics.bestPerformanceByLevel
+        : {};
+
+    for (const level of LEVEL_CONFIGS) {
+      const performance = savedPerformance[level.id];
+      if (
+        performance &&
+        typeof performance === "object" &&
+        Number.isSafeInteger(performance.stars) &&
+        performance.stars >= 1 &&
+        performance.stars <= 3
+      ) {
+        bestPerformanceByLevel[level.id] = {
+          stars: performance.stars,
+          score:
+            Number.isSafeInteger(performance.score) && performance.score >= 0
+              ? performance.score
+              : 0,
+          timeRemaining:
+            Number.isFinite(performance.timeRemaining) &&
+            performance.timeRemaining >= 0
+              ? performance.timeRemaining
+              : 0,
+          hintsUsed:
+            Number.isSafeInteger(performance.hintsUsed) &&
+            performance.hintsUsed >= 0
+              ? performance.hintsUsed
+              : 0,
+          difficultyMode: Object.hasOwn(
+            DIFFICULTY_MODIFIERS,
+            performance.difficultyMode,
+          )
+            ? performance.difficultyMode
+            : "NORMAL",
+        };
+      } else if (completedLevels.includes(level.id)) {
+        bestPerformanceByLevel[level.id] = {
+          stars: 1,
+          score: 0,
+          timeRemaining: 0,
+          hintsUsed: 0,
+          difficultyMode: "NORMAL",
+        };
+      }
+    }
+
+    const totalStarsEarned = Object.values(bestPerformanceByLevel).reduce(
+      (total, performance) => total + performance.stars,
+      0,
+    );
+    const safeCount = (value, fallback = 0) =>
+      Number.isSafeInteger(value) && value >= 0 ? value : fallback;
+
+    return {
+      totalLevelsCompleted: safeCount(
+        statistics.totalLevelsCompleted,
+        completedLevels.length,
+      ),
+      totalAttempts: safeCount(statistics.totalAttempts),
+      totalSuccessfulConnections: safeCount(
+        statistics.totalSuccessfulConnections,
+      ),
+      totalHintsUsed: safeCount(statistics.totalHintsUsed),
+      totalStarsEarned: safeCount(statistics.totalStarsEarned, totalStarsEarned),
+      bestPerformanceByLevel,
+    };
+  }
+
   function readSaveData() {
+    const today = getUtcDateKey();
     const defaults = {
       unlockedLevels: [1],
       completedLevels: [],
@@ -381,6 +566,10 @@
       musicEnabled: true,
       masterVolume: 0.7,
       displayScale: 1,
+      difficultyMode: "NORMAL",
+      statistics: createEmptyStatistics(),
+      dailyChallengeCompletions: 0,
+      dailyChallenge: createDailyChallengeRecord(today),
     };
 
     try {
@@ -421,6 +610,14 @@
       for (const levelId of completedLevels) {
         achievements.add(LEVEL_ACHIEVEMENTS[levelId]);
       }
+      const statistics = normalizeStatistics(
+        saved.statistics,
+        completedLevels,
+      );
+      const dailyChallenge = normalizeDailyChallenge(
+        saved.dailyChallenge,
+        today,
+      );
 
       return {
         unlockedLevels: unlockedLevels.sort((a, b) => a - b),
@@ -443,6 +640,16 @@
         displayScale: DISPLAY_SCALE_OPTIONS.includes(saved.displayScale)
           ? saved.displayScale
           : 1,
+        difficultyMode: Object.hasOwn(DIFFICULTY_MODIFIERS, saved.difficultyMode)
+          ? saved.difficultyMode
+          : "NORMAL",
+        statistics,
+        dailyChallengeCompletions:
+          Number.isSafeInteger(saved.dailyChallengeCompletions) &&
+          saved.dailyChallengeCompletions >= 0
+            ? saved.dailyChallengeCompletions
+            : 0,
+        dailyChallenge,
       };
     } catch (error) {
       console.warn("Unable to load saved game data; using defaults.", error);
@@ -463,6 +670,11 @@
           musicEnabled: gameState.musicEnabled,
           masterVolume: gameState.masterVolume,
           displayScale: gameState.displayScale,
+          difficultyMode: gameState.difficultyMode,
+          statistics: gameState.statistics,
+          dailyChallengeCompletions:
+            gameState.dailyChallengeCompletions,
+          dailyChallenge: gameState.dailyChallenge,
         }),
       );
     } catch (error) {
@@ -673,30 +885,82 @@
     return loadLevel(levelId);
   }
 
-  function loadLevel(levelId) {
+  function getDifficultySettings(level) {
+    const modifiers = DIFFICULTY_MODIFIERS[gameState.difficultyMode];
+    const baseReserve = Number.isFinite(level.chargeReserve)
+      ? level.chargeReserve
+      : null;
+    const reserveAdjustment =
+      baseReserve === null ||
+      (gameState.difficultyMode === "HARD" && level.id !== 5)
+        ? 0
+        : modifiers.reserveBonus;
+
+    return {
+      timer: level.timerEnabled
+        ? Math.round(level.timeLimit * modifiers.timerMultiplier)
+        : level.timeLimit,
+      reserve:
+        baseReserve === null
+          ? null
+          : Math.max(0, baseReserve + reserveAdjustment),
+    };
+  }
+
+  function ensureCurrentDailyChallenge() {
+    const today = getUtcDateKey();
+    if (gameState.dailyChallenge?.date !== today) {
+      gameState.dailyChallenge = createDailyChallengeRecord(today);
+      saveGameData();
+    }
+    return gameState.dailyChallenge;
+  }
+
+  function startDailyChallenge() {
+    const challenge = ensureCurrentDailyChallenge();
+    return loadLevel(challenge.levelId, "DAILY");
+  }
+
+  function loadLevel(levelId, mode = "CAMPAIGN") {
     const level = LEVEL_CONFIGS.find((configuration) => configuration.id === levelId);
-    if (!level || !gameState.unlockedLevels.includes(levelId)) {
+    if (
+      !level ||
+      !["CAMPAIGN", "DAILY"].includes(mode) ||
+      (mode === "CAMPAIGN" && !gameState.unlockedLevels.includes(levelId))
+    ) {
       return false;
+    }
+    if (mode === "DAILY") {
+      const challenge = ensureCurrentDailyChallenge();
+      if (challenge.levelId !== levelId) {
+        return false;
+      }
     }
 
     gameState.currentLevel = level.id;
+    gameState.activeMode = mode;
+    gameState.activeDifficultyMode = gameState.difficultyMode;
     gameState.currentScreen = SCREEN_STATES.PLAYING;
     gameState.score = 0;
-    gameState.timer = level.timeLimit;
+    const difficulty = getDifficultySettings(level);
+    gameState.timer = difficulty.timer;
+    gameState.initialTimer = difficulty.timer;
     gameState.levelElapsedTime = 0;
     gameState.pressure = level.initialPressure;
     gameState.pressureUnsafeTime = 0;
     gameState.sterilizationProgress = 0;
-    gameState.maxChargeReserve = Number.isFinite(level.chargeReserve)
-      ? level.chargeReserve
-      : null;
+    gameState.maxChargeReserve = difficulty.reserve;
     gameState.chargeReserve = gameState.maxChargeReserve;
+    gameState.hintsUsedThisLevel = 0;
+    gameState.comboCount = 0;
+    gameState.earnedStars = 0;
     gameState.selectedNode = null;
     currentNodes = level.nodeConfiguration.nodes.map(createNode);
     currentRails = createLevelRails(level, currentNodes);
     currentBarriers = createLevelBarriers(level, currentRails);
     updateTidalBarriers();
     dragSession = null;
+    keyboardFocusNodeId = null;
     gameState.totalRails = currentRails.length;
     gameState.activeConnections = 0;
     gameState.connectionStartNodeId = null;
@@ -711,8 +975,137 @@
     gameState.isPaused = false;
     gameState.gameOver = false;
     gameState.isVictory = false;
+    if (mode === "DAILY") {
+      gameState.dailyChallenge.attempts += 1;
+    } else {
+      gameState.statistics.totalAttempts += 1;
+    }
+    saveGameData();
+    requestAnimationFrame(() => canvas.focus({ preventScroll: true }));
     window.reefHud?.notify("level-guidance", level.objective, 4500);
     return true;
+  }
+
+  function setDifficultyMode(mode) {
+    if (!Object.hasOwn(DIFFICULTY_MODIFIERS, mode)) {
+      return false;
+    }
+
+    gameState.difficultyMode = mode;
+    saveGameData();
+    return true;
+  }
+
+  function getContextualHint() {
+    const level = LEVEL_CONFIGS[gameState.currentLevel - 1];
+    const requirements = level.completionRequirements;
+    const hints = [];
+    const source = currentNodes.find((node) => node.type === "source");
+    const regulator = currentNodes.find(
+      (node) => node.type === "regulator" || node.type === "filter",
+    );
+    const target = currentNodes.find((node) => node.type === "target");
+    const closedBarrier = currentBarriers.find((barrier) => !barrier.open);
+
+    if (closedBarrier) {
+      hints.push(
+        `Tidal gate ${closedBarrier.id} is closed. Wait for its OPEN indicator before using its rail.`,
+      );
+    }
+    if (requirements.matchingChargeOnly) {
+      hints.push(
+        `Match charge types on the route; ${gameState.chargeReserve} reserve unit(s) remain.`,
+      );
+    }
+    if (requirements.pressureRange && regulator) {
+      hints.push(
+        `Keep ${regulator.id} on the powered route to help hold pressure in the safe range.`,
+      );
+    }
+    if (
+      source &&
+      gameState.activeConnections < requirements.requiredConnections
+    ) {
+      const nextRail = currentRails.find(
+        (rail) =>
+          !rail.active &&
+          !rail.blocked &&
+          (rail.startNodeId === source.id || rail.endNodeId === source.id),
+      );
+      if (nextRail) {
+        const nextNodeId =
+          nextRail.startNodeId === source.id
+            ? nextRail.endNodeId
+            : nextRail.startNodeId;
+        hints.push(
+          `Begin at ${source.id}; its available rail leads to ${nextNodeId}.`,
+        );
+      } else if (target) {
+        hints.push(
+          `Build a continuous route from ${source.id} to ${target.id} using only the drawn rails.`,
+        );
+      }
+    }
+    if (gameState.activeConnections >= requirements.requiredConnections) {
+      hints.push(
+        "Keep the required connections active while sterilization advances to its target.",
+      );
+    } else {
+      hints.push(
+        `${requirements.requiredConnections - gameState.activeConnections} more connection(s) are needed before the network can stabilize.`,
+      );
+    }
+    if (level.timerEnabled && gameState.timer <= 30) {
+      hints.push("Time is short; avoid disconnecting a working route unless necessary.");
+    }
+
+    const index = Math.min(gameState.hintsUsedThisLevel, hints.length - 1);
+    return hints[index] || "Follow the mission objective and inspect the active rails.";
+  }
+
+  function requestHint() {
+    if (
+      gameState.currentScreen !== SCREEN_STATES.PLAYING ||
+      !gameState.isRunning
+    ) {
+      return false;
+    }
+
+    const hintLimit =
+      DIFFICULTY_MODIFIERS[gameState.activeDifficultyMode].hintLimit;
+    if (gameState.hintsUsedThisLevel >= hintLimit) {
+      window.reefHud?.notify(
+        "hint-limit",
+        `No hints remain on ${gameState.activeDifficultyMode.toLowerCase()} mode.`,
+      );
+      return false;
+    }
+
+    const hint = getContextualHint();
+    gameState.hintsUsedThisLevel += 1;
+    if (gameState.activeMode === "DAILY") {
+      gameState.dailyChallenge.hintsUsed += 1;
+    } else {
+      gameState.statistics.totalHintsUsed += 1;
+    }
+    saveGameData();
+    window.reefHud?.notify(
+      "hint-provided",
+      `HINT ${gameState.hintsUsedThisLevel}/${hintLimit}: ${hint}`,
+      5600,
+    );
+    window.reefHud?.update();
+    return true;
+  }
+
+  function getHintStatus() {
+    const hintLimit =
+      DIFFICULTY_MODIFIERS[gameState.activeDifficultyMode].hintLimit;
+    return {
+      used: gameState.hintsUsedThisLevel,
+      limit: hintLimit,
+      remaining: Math.max(0, hintLimit - gameState.hintsUsedThisLevel),
+    };
   }
 
   function setMusicEnabled(enabled) {
@@ -742,18 +1135,91 @@
     if (persist) {
       saveGameData();
     }
+    window.reefHud?.update();
     return true;
+  }
+
+  function calculateLevelStars(level) {
+    const requiredConnections = level.completionRequirements.requiredConnections;
+    const extraConnections = Math.max(
+      0,
+      gameState.activeConnections - requiredConnections,
+    );
+    const timeRatio = level.timerEnabled
+      ? gameState.timer / Math.max(1, gameState.initialTimer)
+      : 1;
+    let stars = 1;
+
+    if (gameState.hintsUsedThisLevel <= 1 && extraConnections <= 1) {
+      stars = 2;
+    }
+    if (
+      gameState.hintsUsedThisLevel === 0 &&
+      extraConnections === 0 &&
+      timeRatio >= 0.2
+    ) {
+      stars = 3;
+    }
+
+    return stars;
+  }
+
+  function recordCampaignCompletion(level, stars) {
+    const performance = {
+      stars,
+      score: gameState.score,
+      timeRemaining: Math.max(0, gameState.timer),
+      hintsUsed: gameState.hintsUsedThisLevel,
+      difficultyMode: gameState.activeDifficultyMode,
+    };
+    const previous =
+      gameState.statistics.bestPerformanceByLevel[level.id] || null;
+
+    gameState.statistics.totalLevelsCompleted += 1;
+    gameState.statistics.totalStarsEarned += stars;
+    if (
+      !previous ||
+      performance.stars > previous.stars ||
+      (performance.stars === previous.stars &&
+        (performance.score > previous.score ||
+          (performance.score === previous.score &&
+            (performance.hintsUsed < previous.hintsUsed ||
+              (performance.hintsUsed === previous.hintsUsed &&
+                performance.timeRemaining > previous.timeRemaining)))))
+    ) {
+      gameState.statistics.bestPerformanceByLevel[level.id] = performance;
+    }
+  }
+
+  function completeDailyChallenge(stars) {
+    const challenge = gameState.dailyChallenge;
+    if (!challenge.completed) {
+      gameState.dailyChallengeCompletions += 1;
+    }
+    challenge.completed = true;
+    challenge.bestScore = Math.max(challenge.bestScore, gameState.score);
+    challenge.bestStars = Math.max(challenge.bestStars, stars);
+    gameState.currentScreen = SCREEN_STATES.DAILY_COMPLETE;
+    gameState.isRunning = false;
+    gameState.isPaused = false;
+    gameState.isVictory = false;
+    gameState.networkStatus = "DAILY CHALLENGE COMPLETE";
+    saveGameData();
   }
 
   function resetProgress() {
     const firstLevel = LEVEL_CONFIGS[0];
     gameState.currentScreen = SCREEN_STATES.MAIN_MENU;
     gameState.currentLevel = firstLevel.id;
+    gameState.activeMode = "CAMPAIGN";
+    gameState.activeDifficultyMode = gameState.difficultyMode;
     gameState.unlockedLevels = [firstLevel.id];
     gameState.completedLevels = [];
     gameState.achievements = [];
+    gameState.statistics = createEmptyStatistics();
     gameState.score = 0;
     gameState.timer = 0;
+    gameState.initialTimer = 0;
     gameState.levelElapsedTime = 0;
     gameState.pressure = firstLevel.initialPressure;
     gameState.pressureUnsafeTime = 0;
@@ -765,11 +1231,15 @@
     currentRails = [];
     currentBarriers = [];
     dragSession = null;
+    keyboardFocusNodeId = null;
     gameState.totalRails = 0;
     gameState.activeConnections = 0;
     gameState.connectionStartNodeId = null;
     gameState.connectionDestinationNodeId = null;
     gameState.networkStatus = "STANDBY";
+    gameState.hintsUsedThisLevel = 0;
+    gameState.comboCount = 0;
+    gameState.earnedStars = 0;
     pendingStartNodeId = null;
     invalidNodeIds.clear();
     invalidHighlightTime = 0;
@@ -793,6 +1263,11 @@
     gameState.currentScreen = SCREEN_STATES.PAUSED;
     gameState.isRunning = false;
     gameState.isPaused = true;
+    requestAnimationFrame(() =>
+      document
+        .querySelector("#pauseOverlay [data-action='resume-game']")
+        ?.focus(),
+    );
     return true;
   }
 
@@ -804,6 +1279,7 @@
     gameState.currentScreen = SCREEN_STATES.PLAYING;
     gameState.isRunning = true;
     gameState.isPaused = false;
+    requestAnimationFrame(() => canvas.focus({ preventScroll: true }));
     return true;
   }
 
@@ -816,18 +1292,25 @@
     }
 
     playAudioCue("complete");
+    const level = LEVEL_CONFIGS[gameState.currentLevel - 1];
+    gameState.earnedStars = calculateLevelStars(level);
+    const timeBonus = level.timerEnabled ? Math.floor(gameState.timer * 5) : 0;
+    const chargeBonus = Math.max(0, gameState.chargeReserve || 0) * 10;
+    gameState.score += timeBonus + chargeBonus;
+    gameState.score = Math.floor(gameState.score);
+
+    if (gameState.activeMode === "DAILY") {
+      completeDailyChallenge(gameState.earnedStars);
+      return true;
+    }
+
     awardAchievement(LEVEL_ACHIEVEMENTS[gameState.currentLevel]);
+    recordCampaignCompletion(level, gameState.earnedStars);
     if (!gameState.completedLevels.includes(gameState.currentLevel)) {
       gameState.completedLevels.push(gameState.currentLevel);
       gameState.completedLevels.sort((a, b) => a - b);
     }
     unlockNextLevel();
-    const timeBonus = LEVEL_CONFIGS[gameState.currentLevel - 1].timerEnabled
-      ? Math.floor(gameState.timer * 5)
-      : 0;
-    const chargeBonus = Math.max(0, gameState.chargeReserve || 0) * 10;
-    gameState.score += timeBonus + chargeBonus;
-    gameState.score = Math.floor(gameState.score);
     bestScore = Math.max(bestScore, gameState.score);
     gameState.isRunning = false;
     gameState.isPaused = false;
@@ -849,11 +1332,12 @@
   }
 
   function resetLevel() {
-    return loadLevel(gameState.currentLevel);
+    return loadLevel(gameState.currentLevel, gameState.activeMode);
   }
 
   function returnToMenu() {
     showScreen(SCREEN_STATES.MAIN_MENU);
+    gameState.activeMode = "CAMPAIGN";
     gameState.selectedNode = null;
     gameState.gameOver = false;
     gameState.isVictory = false;
@@ -864,6 +1348,7 @@
       SCREEN_STATES.MAIN_MENU,
       SCREEN_STATES.LEVEL_SELECT,
       SCREEN_STATES.HOW_TO_PLAY,
+      SCREEN_STATES.DAILY_CHALLENGE,
       SCREEN_STATES.SETTINGS,
       SCREEN_STATES.CREDITS,
       SCREEN_STATES.PROGRESS,
@@ -873,9 +1358,11 @@
     }
 
     gameState.currentScreen = screen;
+    gameState.activeMode = "CAMPAIGN";
     gameState.isRunning = false;
     gameState.isPaused = false;
     hoveredNodeId = null;
+    keyboardFocusNodeId = null;
     if (canvas) {
       canvas.style.cursor = "default";
     }
@@ -917,8 +1404,10 @@
     const frameTime = Math.min(safeDelta, MAX_DELTA_TIME);
     elapsedTime += frameTime;
 
+    const gameplayActive =
+      gameState.currentScreen === SCREEN_STATES.PLAYING && gameState.isRunning;
     let poweredPath = [];
-    if (gameState.currentScreen === SCREEN_STATES.PLAYING && gameState.isRunning) {
+    if (gameplayActive) {
       const level = LEVEL_CONFIGS[gameState.currentLevel - 1];
       gameState.levelElapsedTime += frameTime;
       updateTidalBarriers();
@@ -953,9 +1442,11 @@
       }
     }
 
-    updateNodeMovement(frameTime);
-    for (const rail of currentRails) {
-      updateRail(rail, frameTime);
+    if (gameplayActive) {
+      updateNodeMovement(frameTime);
+      for (const rail of currentRails) {
+        updateRail(rail, frameTime);
+      }
     }
 
     if (gameState.currentScreen === SCREEN_STATES.PLAYING && gameState.isRunning) {
@@ -965,7 +1456,7 @@
       }
     }
 
-    if (invalidHighlightTime > 0) {
+    if (gameplayActive && invalidHighlightTime > 0) {
       invalidHighlightTime = Math.max(0, invalidHighlightTime - frameTime);
       if (invalidHighlightTime === 0) {
         invalidNodeIds.clear();
@@ -1156,7 +1647,9 @@
     gameState.networkStatus =
       reason === "pressure" ? "PRESSURE FAILURE" : "TIME EXPIRED";
     gameState.score = Math.floor(gameState.score);
-    bestScore = Math.max(bestScore, gameState.score);
+    if (gameState.activeMode === "CAMPAIGN") {
+      bestScore = Math.max(bestScore, gameState.score);
+    }
     saveGameData();
     window.reefHud?.notify(
       reason === "pressure" ? "pressure-warning" : "dive-failure",
@@ -1402,6 +1895,10 @@
     gameState.activeConnections = currentRails.filter((rail) => rail.active).length;
   }
 
+  function resetConnectionCombo() {
+    gameState.comboCount = 0;
+  }
+
   function connectNodes(startNodeId, endNodeId) {
     if (gameState.currentScreen !== SCREEN_STATES.PLAYING || !gameState.isRunning) {
       return false;
@@ -1409,10 +1906,12 @@
 
     const rail = getRailForNodes(startNodeId, endNodeId);
     if (!rail || rail.active) {
+      resetConnectionCombo();
       return false;
     }
 
     if (rail.blocked) {
+      resetConnectionCombo();
       playAudioCue("invalid");
       window.reefHud?.notify("barrier-warning", "Tidal gate closed. Wait for the opening.");
       return false;
@@ -1422,6 +1921,7 @@
     const endNode = currentNodes.find((node) => node.id === endNodeId);
     const level = getCurrentLevelConfiguration();
     if (!startNode || !endNode) {
+      resetConnectionCombo();
       return false;
     }
 
@@ -1433,6 +1933,7 @@
         startNode.type !== "filter" &&
         endNode.type !== "filter")
     ) {
+      resetConnectionCombo();
       playAudioCue("invalid");
       invalidNodeIds = new Set([startNodeId, endNodeId]);
       invalidHighlightTime = 0.9;
@@ -1447,6 +1948,7 @@
       gameState.chargeReserve !== null &&
       gameState.chargeReserve < rail.chargeCost
     ) {
+      resetConnectionCombo();
       playAudioCue("invalid");
       window.reefHud?.notify("charge-conflict", "Not enough charge reserve for this rail.");
       return false;
@@ -1464,6 +1966,7 @@
       connectedRailCount(startNodeId) >= connectionLimit ||
       connectedRailCount(endNodeId) >= connectionLimit
     ) {
+      resetConnectionCombo();
       playAudioCue("invalid");
       window.reefHud?.notify(
         "invalid-movement",
@@ -1479,17 +1982,32 @@
     if (gameState.chargeReserve !== null) {
       gameState.chargeReserve -= rail.chargeCost;
     }
-    gameState.score += 50;
+    gameState.comboCount += 1;
+    const comboBonus =
+      gameState.comboCount >= 2
+        ? Math.min(gameState.comboCount, 5) * 25
+        : 0;
+    gameState.score += 50 + comboBonus;
     gameState.connectionStartNodeId = startNodeId;
     gameState.connectionDestinationNodeId = endNodeId;
     gameState.networkStatus = "CONNECTED";
     updateNodeConnections();
     updateNetworkStats();
-    awardAchievement("first-connection");
+    if (gameState.activeMode === "CAMPAIGN") {
+      gameState.statistics.totalSuccessfulConnections += 1;
+      awardAchievement("first-connection");
+    }
     window.reefHud?.notify(
       "connection-success",
       `Connection established: ${startNodeId} → ${endNodeId}.`,
     );
+    if (comboBonus > 0) {
+      window.reefHud?.notify(
+        "connection-combo",
+        `${gameState.comboCount}× CURRENT COMBO · +${comboBonus} points.`,
+      );
+    }
+    saveGameData();
     window.reefHud?.update();
     return true;
   }
@@ -1505,6 +2023,7 @@
       return false;
     }
 
+    resetConnectionCombo();
     rail.active = false;
     rail.energyFlow = false;
     rail.activationEffect = 0;
@@ -1532,6 +2051,7 @@
   }
 
   function reportInvalidConnection(startNodeId, endNodeId, message) {
+    resetConnectionCombo();
     playAudioCue("invalid");
     invalidNodeIds = new Set([startNodeId, endNodeId]);
     invalidHighlightTime = 0.9;
@@ -1547,8 +2067,111 @@
     canvas.addEventListener("pointerdown", handleNodePointerDown);
     canvas.addEventListener("pointerup", handleNodePointerUp);
     canvas.addEventListener("pointercancel", handleNodePointerUp);
+    canvas.addEventListener("keydown", handleCanvasKeydown);
+    document.addEventListener("keydown", handleGlobalGameKeydown);
     stage?.addEventListener("pointermove", handleNodePointerMove);
     stage?.addEventListener("pointerleave", clearNodeHover);
+  }
+
+  function announceKeyboardStatus(message) {
+    const status = document.getElementById("gameKeyboardStatus");
+    if (status) {
+      status.textContent = message;
+    }
+  }
+
+  function getDirectionalNode(currentNode, key) {
+    const direction = {
+      ArrowLeft: { x: -1, y: 0 },
+      ArrowRight: { x: 1, y: 0 },
+      ArrowUp: { x: 0, y: -1 },
+      ArrowDown: { x: 0, y: 1 },
+    }[key];
+    if (!direction) {
+      return null;
+    }
+
+    const candidates = currentNodes
+      .filter((node) => node !== currentNode)
+      .map((node) => {
+        const dx = node.x - currentNode.x;
+        const dy = node.y - currentNode.y;
+        const forward = dx * direction.x + dy * direction.y;
+        const lateral = Math.abs(dx * direction.y - dy * direction.x);
+        return {
+          node,
+          score: forward > 0 ? forward + lateral * 1.8 : Number.POSITIVE_INFINITY,
+        };
+      })
+      .filter((candidate) => Number.isFinite(candidate.score))
+      .sort((left, right) => left.score - right.score);
+
+    return candidates[0]?.node || null;
+  }
+
+  function handleCanvasKeydown(event) {
+    if (gameState.currentScreen !== SCREEN_STATES.PLAYING || !gameState.isRunning) {
+      return;
+    }
+
+    if (event.key === "h" || event.key === "H") {
+      event.preventDefault();
+      requestHint();
+      return;
+    }
+    if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Enter", " "].includes(event.key)) {
+      return;
+    }
+
+    event.preventDefault();
+    const focusedNode =
+      currentNodes.find((node) => node.id === keyboardFocusNodeId) ||
+      currentNodes.find((node) => node.id === pendingStartNodeId) ||
+      currentNodes.find((node) => node.type === "source") ||
+      currentNodes[0];
+    if (!focusedNode) {
+      return;
+    }
+
+    if (event.key === "Enter" || event.key === " ") {
+      selectNodeAtPosition(focusedNode.x, focusedNode.y);
+      announceKeyboardStatus(
+        pendingStartNodeId === focusedNode.id
+          ? `${focusedNode.id} selected. Choose a destination node.`
+          : `Node ${focusedNode.id} selected. ${gameState.networkStatus}.`,
+      );
+      return;
+    }
+
+    const nextNode = getDirectionalNode(focusedNode, event.key);
+    if (!nextNode) {
+      return;
+    }
+    keyboardFocusNodeId = nextNode.id;
+    hoveredNodeId = nextNode.id;
+    announceKeyboardStatus(
+      `Focused node ${nextNode.id}, ${nextNode.chargeType.toLowerCase()} ${nextNode.type}. Press Enter to select.`,
+    );
+    window.reefHud?.update();
+  }
+
+  function handleGlobalGameKeydown(event) {
+    if (
+      event.key !== "Escape" ||
+      document.querySelector("dialog[open]") ||
+      event.target instanceof HTMLInputElement ||
+      event.target instanceof HTMLSelectElement
+    ) {
+      return;
+    }
+
+    if (gameState.currentScreen === SCREEN_STATES.PLAYING) {
+      event.preventDefault();
+      pauseGame();
+    } else if (gameState.currentScreen === SCREEN_STATES.PAUSED) {
+      event.preventDefault();
+      resumeGame();
+    }
   }
 
   function getCanvasPosition(clientX, clientY) {
@@ -1588,6 +2211,7 @@
     }
 
     activateAudio();
+    canvas.focus({ preventScroll: true });
     const position = getCanvasPosition(event.clientX, event.clientY);
     if (!position) {
       return;
@@ -1602,6 +2226,7 @@
     };
 
     if (node) {
+      keyboardFocusNodeId = node.id;
       node.dragging = true;
       node.dragInvalid = false;
       node.returning = false;
@@ -1923,6 +2548,7 @@
 
     const node = findNodeAtPosition({ x, y });
     if (!node) {
+      keyboardFocusNodeId = null;
       pendingStartNodeId = null;
       gameState.selectedNode = null;
       gameState.connectionStartNodeId = null;
@@ -1936,6 +2562,7 @@
       return true;
     }
 
+    keyboardFocusNodeId = node.id;
     for (const candidate of currentNodes) {
       candidate.selected = candidate === node;
     }
@@ -2014,6 +2641,10 @@
   }
 
   function clearNodeHover() {
+    if (document.activeElement === canvas && keyboardFocusNodeId) {
+      hoveredNodeId = keyboardFocusNodeId;
+      return;
+    }
     hoveredNodeId = null;
     if (canvas) {
       canvas.style.cursor = dragSession?.node ? "grabbing" : "default";
@@ -2769,6 +3400,7 @@
     if (
       ![
         SCREEN_STATES.LEVEL_COMPLETE,
+        SCREEN_STATES.DAILY_COMPLETE,
         SCREEN_STATES.GAME_OVER,
         SCREEN_STATES.FINAL_VICTORY,
       ].includes(gameState.currentScreen)
@@ -2789,6 +3421,7 @@
       [SCREEN_STATES.PLAYING]: level ? level.name.toUpperCase() : "REEF NETWORK",
       [SCREEN_STATES.PAUSED]: "DIVE PAUSED",
       [SCREEN_STATES.LEVEL_COMPLETE]: "LEVEL COMPLETE",
+      [SCREEN_STATES.DAILY_COMPLETE]: "DAILY DIVE COMPLETE",
       [SCREEN_STATES.GAME_OVER]: "DIVE COMPLETE",
       [SCREEN_STATES.FINAL_VICTORY]: "REEF NETWORK RESTORED",
       [SCREEN_STATES.SETTINGS]: "DIVE SETTINGS",
@@ -2852,6 +3485,22 @@
     );
   }
 
+  function getDailyChallenge() {
+    const challenge =
+      gameState.activeMode === "DAILY" && gameState.dailyChallenge
+        ? gameState.dailyChallenge
+        : ensureCurrentDailyChallenge();
+    const level = LEVEL_CONFIGS.find(
+      (configuration) => configuration.id === challenge.levelId,
+    );
+    return {
+      ...challenge,
+      levelName: level.name,
+      description: level.description,
+      objective: level.objective,
+    };
+  }
+
   window.reefGame = {
     state: gameState,
     screens: SCREEN_STATES,
@@ -2859,6 +3508,7 @@
     achievements: ACHIEVEMENTS,
     initGame,
     startLevel,
+    startDailyChallenge,
     loadLevel,
     update,
     render,
@@ -2882,11 +3532,18 @@
     setSoundEnabled,
     setMusicEnabled,
     setMasterVolume,
+    setDifficultyMode,
+    requestHint,
+    getHintStatus,
     setDisplayScale,
     activateAudio,
     playAudioCue,
     resetProgress,
     getBestScore: () => bestScore,
+    getBestStars: (levelId) =>
+      gameState.statistics.bestPerformanceByLevel[levelId]?.stars || 0,
+    getDailyChallenge,
+    getDailyChallengeForDate: createDailyChallengeDefinition,
   };
 
   initGame();
