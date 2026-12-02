@@ -167,6 +167,9 @@
                 <div><dt>START NODE</dt><dd id="connectionStart">—</dd></div>
                 <div><dt>DESTINATION</dt><dd id="connectionDestination">—</dd></div>
                 <div><dt>NETWORK STATUS</dt><dd id="networkStatus">STANDBY</dd></div>
+                <div><dt>MISSION OBJECTIVE</dt><dd id="missionObjective">—</dd></div>
+                <div><dt>CHARGE RESERVE</dt><dd id="chargeReserve">—</dd></div>
+                <div><dt>TIDE GATES</dt><dd id="barrierStatus">—</dd></div>
               </dl>
             </section>
 
@@ -178,6 +181,39 @@
                 <span>Resume when you are ready.</span>
               </div>
             </div>
+
+            <section
+              id="missionResultOverlay"
+              class="mission-result-overlay"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="missionResultTitle"
+              hidden
+            >
+              <div class="mission-result-card hud-panel">
+                <span id="missionResultSigil" class="mission-result-sigil" aria-hidden="true">✦</span>
+                <p id="missionResultKicker" class="mission-result-kicker">DIVE REPORT</p>
+                <h2 id="missionResultTitle">MISSION COMPLETE</h2>
+                <p id="missionResultMessage" class="mission-result-message"></p>
+                <div class="mission-result-score">
+                  <span>MISSION SCORE</span>
+                  <strong id="missionResultScore">0</strong>
+                </div>
+                <div class="mission-result-actions">
+                  <button
+                    id="missionResultPrimary"
+                    class="screen-button screen-button-primary"
+                    type="button"
+                    data-action="continue-result"
+                  >
+                    CONTINUE
+                  </button>
+                  <button class="screen-button" type="button" data-action="return-menu">
+                    RETURN TO MENU
+                  </button>
+                </div>
+              </div>
+            </section>
           </div>
 
           <section

@@ -7,6 +7,9 @@
       name: "Reef Awakening",
       difficulty: "Beginner",
       description: "Learn basic energy node connections.",
+      objective: "Connect intake to autoclave through two rails.",
+      timerEnabled: false,
+      sterilizationRate: 34,
       nodeConfiguration: {
         nodes: [
           { id: "intake", type: "source", charge: "CYAN", x: 350, y: 370 },
@@ -41,6 +44,7 @@
       completionRequirements: {
         requiredConnections: 2,
         sterilizationTarget: 100,
+        sourceTargetPath: true,
       },
     },
     {
@@ -48,6 +52,10 @@
       name: "Charged Currents",
       difficulty: "Easy",
       description: "Manage different energy charges.",
+      objective: "Route matching cyan charge and preserve your reserve.",
+      timerEnabled: false,
+      chargeReserve: 3,
+      sterilizationRate: 34,
       nodeConfiguration: {
         nodes: [
           { id: "intake", type: "source", charge: "CYAN", x: 350, y: 370 },
@@ -93,6 +101,8 @@
         requiredConnections: 2,
         sterilizationTarget: 100,
         matchingChargeOnly: true,
+        sourceTargetPath: true,
+        minimumChargeReserve: 1,
       },
     },
     {
@@ -100,6 +110,9 @@
       name: "Pressure Depths",
       difficulty: "Medium",
       description: "Maintain stable pressure and complete sterilization.",
+      objective: "Stabilize pressure and sterilize before the timer expires.",
+      timerEnabled: true,
+      sterilizationRate: 34,
       nodeConfiguration: {
         nodes: [
           { id: "intake", type: "source", charge: "CYAN", x: 350, y: 360 },
@@ -154,6 +167,8 @@
         requiredConnections: 3,
         sterilizationTarget: 100,
         pressureRange: [0.45, 0.8],
+        pressureFailureGrace: 6,
+        sourceTargetPath: true,
       },
     },
     {
@@ -161,6 +176,9 @@
       name: "Tidal Barriers",
       difficulty: "Hard",
       description: "Navigate moving underwater barriers.",
+      objective: "Complete the route while both tidal gates are open.",
+      timerEnabled: true,
+      sterilizationRate: 40,
       nodeConfiguration: {
         nodes: [
           { id: "intake", type: "source", charge: "CYAN", x: 350, y: 205 },
@@ -216,16 +234,31 @@
       barrierConfiguration: {
         enabled: true,
         barriers: [
-          { id: "tidal-gate-a", path: "upper", period: 4.5, openDuration: 1.6 },
-          { id: "tidal-gate-b", path: "lower", period: 5.2, openDuration: 1.8 },
+          {
+            id: "tidal-gate-a",
+            path: "upper",
+            railKeys: [["upper-junction", "tide-switch"]],
+            period: 6,
+            openDuration: 4,
+            phaseOffset: 0,
+          },
+          {
+            id: "tidal-gate-b",
+            path: "lower",
+            railKeys: [["tide-switch", "autoclave"]],
+            period: 6,
+            openDuration: 4,
+            phaseOffset: 1,
+          },
         ],
       },
       initialPressure: 0.78,
       timeLimit: 95,
       completionRequirements: {
-        requiredConnections: 4,
+        requiredConnections: 3,
         sterilizationTarget: 100,
         barriersMustBeOpen: true,
+        sourceTargetPath: true,
       },
     },
     {
@@ -233,14 +266,18 @@
       name: "The Final Autoclave",
       difficulty: "Expert",
       description: "Complete the ultimate network challenge.",
+      objective: "Route five rails through charge, pressure, and tide controls.",
+      timerEnabled: true,
+      chargeReserve: 7,
+      sterilizationRate: 34,
       nodeConfiguration: {
         nodes: [
           { id: "intake", type: "source", charge: "CYAN", x: 350, y: 315 },
           { id: "charge-filter", type: "filter", charge: "PURPLE", x: 520, y: 195 },
-          { id: "pressure-valve", type: "regulator", charge: "GOLD", x: 520, y: 435 },
+          { id: "pressure-valve", type: "regulator", charge: "CYAN", x: 520, y: 435 },
           { id: "upper-gate", type: "switch", charge: "CYAN", x: 690, y: 195 },
-          { id: "lower-gate", type: "switch", charge: "GREEN", x: 690, y: 555 },
-          { id: "autoclave", type: "target", charge: "GOLD", x: 860, y: 315 },
+          { id: "lower-gate", type: "switch", charge: "CYAN", x: 690, y: 555 },
+          { id: "autoclave", type: "target", charge: "CYAN", x: 860, y: 315 },
           { id: "reef-node-a", type: "relay", charge: "GREEN", x: 350, y: 195 },
           { id: "reef-node-b", type: "relay", charge: "PURPLE", x: 860, y: 195 },
           { id: "coral-node-a", type: "relay", charge: "PURPLE", x: 350, y: 435 },
@@ -248,7 +285,7 @@
           { id: "deep-node-a", type: "relay", charge: "GOLD", x: 350, y: 555 },
           { id: "deep-node-b", type: "relay", charge: "GREEN", x: 520, y: 315 },
           { id: "deep-node-c", type: "relay", charge: "PURPLE", x: 690, y: 315 },
-          { id: "deep-node-d", type: "relay", charge: "GREEN", x: 860, y: 555 },
+          { id: "deep-node-d", type: "relay", charge: "CYAN", x: 860, y: 555 },
           { id: "vent-node", type: "relay", charge: "CYAN", x: 520, y: 555 },
           { id: "tide-node", type: "relay", charge: "GOLD", x: 690, y: 435 },
         ],
@@ -258,6 +295,7 @@
         connections: [
           ["intake", "charge-filter"],
           ["intake", "pressure-valve"],
+          ["charge-filter", "pressure-valve"],
           ["charge-filter", "upper-gate"],
           ["pressure-valve", "lower-gate"],
           ["upper-gate", "autoclave"],
@@ -269,6 +307,7 @@
           ["intake", "coral-node-a"],
           ["coral-node-a", "pressure-valve"],
           ["lower-gate", "deep-node-d"],
+          ["deep-node-d", "autoclave"],
           ["deep-node-d", "coral-node-b"],
           ["coral-node-b", "autoclave"],
           ["deep-node-b", "deep-node-c"],
@@ -277,6 +316,9 @@
         ],
         paths: {
           "intake|charge-filter": { controlPoint: { x: 410, y: 230 } },
+          "charge-filter|pressure-valve": {
+            controlPoint: { x: 585, y: 315 },
+          },
           "intake|pressure-valve": { controlPoint: { x: 410, y: 390 } },
           "upper-gate|reef-node-b": { controlPoint: { x: 780, y: 150 } },
           "coral-node-a|pressure-valve": {
@@ -284,6 +326,9 @@
           },
           "deep-node-d|coral-node-b": {
             controlPoint: { x: 920, y: 500 },
+          },
+          "deep-node-d|autoclave": {
+            controlPoint: { x: 900, y: 445 },
           },
           "tide-node|coral-node-b": {
             controlPoint: { x: 780, y: 410 },
@@ -294,9 +339,30 @@
       barrierConfiguration: {
         enabled: true,
         barriers: [
-          { id: "final-gate-a", path: "upper", period: 4, openDuration: 1.2 },
-          { id: "final-gate-b", path: "lower", period: 5, openDuration: 1.4 },
-          { id: "final-gate-c", path: "center", period: 6, openDuration: 1.5 },
+          {
+            id: "final-gate-a",
+            path: "upper",
+            railKeys: [["charge-filter", "pressure-valve"]],
+            period: 7,
+            openDuration: 5.5,
+            phaseOffset: 0,
+          },
+          {
+            id: "final-gate-b",
+            path: "lower",
+            railKeys: [["pressure-valve", "lower-gate"]],
+            period: 7,
+            openDuration: 5.5,
+            phaseOffset: 1,
+          },
+          {
+            id: "final-gate-c",
+            path: "center",
+            railKeys: [["lower-gate", "deep-node-d"]],
+            period: 7,
+            openDuration: 5.5,
+            phaseOffset: 2,
+          },
         ],
       },
       initialPressure: 0.55,
@@ -307,6 +373,8 @@
         matchingChargeOnly: true,
         pressureRange: [0.5, 0.75],
         barriersMustBeOpen: true,
+        sourceTargetPath: true,
+        minimumChargeReserve: 1,
       },
     },
   ];

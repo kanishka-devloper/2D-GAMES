@@ -42,8 +42,12 @@
     completedLevels: [],
     score: 0,
     timer: 0,
+    levelElapsedTime: 0,
     pressure: 1,
+    pressureUnsafeTime: 0,
     sterilizationProgress: 0,
+    chargeReserve: null,
+    maxChargeReserve: null,
     selectedNode: null,
     totalRails: 0,
     activeConnections: 0,
@@ -65,6 +69,7 @@
   let particles = [];
   let currentNodes = [];
   let currentRails = [];
+  let currentBarriers = [];
   let hoveredNodeId = null;
   let dragSession = null;
   let pendingStartNodeId = null;
@@ -124,11 +129,18 @@
       if (
         !level.name ||
         !level.difficulty ||
+        !level.objective ||
+        typeof level.timerEnabled !== "boolean" ||
+        !Number.isFinite(level.sterilizationRate) ||
+        level.sterilizationRate <= 0 ||
+        (level.chargeReserve !== undefined &&
+          (!Number.isFinite(level.chargeReserve) || level.chargeReserve < 0)) ||
         !level.nodeConfiguration ||
         !level.railConfiguration ||
         !level.barrierConfiguration ||
         !Number.isFinite(level.initialPressure) ||
         !Number.isFinite(level.timeLimit) ||
+        (level.timerEnabled && level.timeLimit <= 0) ||
         !level.completionRequirements
       ) {
         throw new Error(`Level ${level.id} is missing required configuration.`);
@@ -142,6 +154,8 @@
       }
 
       const nodeIds = new Set();
+      let sourceCount = 0;
+      let targetCount = 0;
       for (const node of nodes) {
         const chargeType = String(node.chargeType || node.charge || "").toUpperCase();
         if (
@@ -158,6 +172,11 @@
           throw new Error(`Level ${level.id} contains an invalid node configuration.`);
         }
         nodeIds.add(node.id);
+        sourceCount += node.type === "source" ? 1 : 0;
+        targetCount += node.type === "target" ? 1 : 0;
+      }
+      if (sourceCount !== 1 || targetCount !== 1) {
+        throw new Error(`Level ${level.id} must configure one source and one target node.`);
       }
 
       const connections = level.railConfiguration.connections;
@@ -182,6 +201,69 @@
           throw new Error(`Level ${level.id} contains a duplicate rail connection.`);
         }
         railKeys.add(key);
+      }
+
+      const barriers = level.barrierConfiguration.barriers;
+      if (!Array.isArray(barriers)) {
+        throw new Error(`Level ${level.id} must configure its barriers as an array.`);
+      }
+      const barrierIds = new Set();
+      for (const barrier of barriers) {
+        if (
+          !level.barrierConfiguration.enabled ||
+          !barrier.id ||
+          barrierIds.has(barrier.id) ||
+          !Number.isFinite(barrier.period) ||
+          barrier.period <= 0 ||
+          !Number.isFinite(barrier.openDuration) ||
+          barrier.openDuration <= 0 ||
+          barrier.openDuration > barrier.period ||
+          !Array.isArray(barrier.railKeys) ||
+          barrier.railKeys.length === 0
+        ) {
+          throw new Error(`Level ${level.id} contains an invalid barrier configuration.`);
+        }
+        barrierIds.add(barrier.id);
+        for (const railKey of barrier.railKeys) {
+          if (!Array.isArray(railKey) || railKey.length !== 2) {
+            throw new Error(`Barrier ${barrier.id} has an invalid rail key.`);
+          }
+          const [startNodeId, endNodeId] = railKey;
+          if (!railKeys.has([startNodeId, endNodeId].sort().join("|"))) {
+            throw new Error(
+              `Barrier ${barrier.id} references an unconfigured rail in level ${level.id}.`,
+            );
+          }
+        }
+      }
+
+      const requirements = level.completionRequirements;
+      if (
+        !Number.isFinite(requirements.requiredConnections) ||
+        requirements.requiredConnections < 1 ||
+        requirements.requiredConnections > connections.length ||
+        !Number.isFinite(requirements.sterilizationTarget) ||
+        requirements.sterilizationTarget <= 0 ||
+        requirements.sterilizationTarget > 100 ||
+        (requirements.minimumChargeReserve !== undefined &&
+          (!Number.isFinite(requirements.minimumChargeReserve) ||
+            requirements.minimumChargeReserve < 0 ||
+            !Number.isFinite(level.chargeReserve) ||
+            requirements.minimumChargeReserve > level.chargeReserve)) ||
+        (requirements.pressureRange &&
+          (!Array.isArray(requirements.pressureRange) ||
+            requirements.pressureRange.length !== 2 ||
+            requirements.pressureRange[0] < 0 ||
+            requirements.pressureRange[1] > 1 ||
+            requirements.pressureRange[0] >= requirements.pressureRange[1]))
+      ) {
+        throw new Error(`Level ${level.id} contains invalid completion requirements.`);
+      }
+      if (
+        requirements.barriersMustBeOpen &&
+        (!level.barrierConfiguration.enabled || barriers.length === 0)
+      ) {
+        throw new Error(`Level ${level.id} requires open barriers but configures none.`);
       }
 
       for (const [key, path] of Object.entries(level.railConfiguration.paths || {})) {
@@ -222,32 +304,28 @@
       }
 
       const validIds = new Set(LEVEL_CONFIGS.map((level) => level.id));
-      const completedLevels = Array.isArray(saved.completedLevels)
-        ? [...new Set(saved.completedLevels.filter((id) => validIds.has(id)))]
-        : [];
-      const unlockedLevels = Array.isArray(saved.unlockedLevels)
-        ? [...new Set(saved.unlockedLevels.filter((id) => validIds.has(id)))]
-        : [1];
-
-      if (!unlockedLevels.includes(1)) {
-        unlockedLevels.push(1);
-      }
-      for (const levelId of completedLevels) {
-        if (!unlockedLevels.includes(levelId)) {
-          unlockedLevels.push(levelId);
+      const savedCompleted = new Set(
+        Array.isArray(saved.completedLevels)
+          ? saved.completedLevels.filter((id) => validIds.has(id))
+          : [],
+      );
+      const completedLevels = [];
+      for (const level of LEVEL_CONFIGS) {
+        if (!savedCompleted.has(level.id)) {
+          break;
         }
-        const nextLevelId = levelId + 1;
-        if (validIds.has(nextLevelId) && !unlockedLevels.includes(nextLevelId)) {
-          unlockedLevels.push(nextLevelId);
-        }
+        completedLevels.push(level.id);
       }
+      const unlockedLevels = LEVEL_CONFIGS
+        .filter((level) => level.id <= completedLevels.length + 1)
+        .map((level) => level.id);
 
       return {
         unlockedLevels: unlockedLevels.sort((a, b) => a - b),
         completedLevels: completedLevels.sort((a, b) => a - b),
         bestScore:
           Number.isFinite(saved.bestScore) && saved.bestScore >= 0
-            ? saved.bestScore
+            ? Math.floor(saved.bestScore)
             : 0,
         soundEnabled:
           typeof saved.soundEnabled === "boolean" ? saved.soundEnabled : true,
@@ -302,11 +380,19 @@
     gameState.currentScreen = SCREEN_STATES.PLAYING;
     gameState.score = 0;
     gameState.timer = level.timeLimit;
+    gameState.levelElapsedTime = 0;
     gameState.pressure = level.initialPressure;
+    gameState.pressureUnsafeTime = 0;
     gameState.sterilizationProgress = 0;
+    gameState.maxChargeReserve = Number.isFinite(level.chargeReserve)
+      ? level.chargeReserve
+      : null;
+    gameState.chargeReserve = gameState.maxChargeReserve;
     gameState.selectedNode = null;
     currentNodes = level.nodeConfiguration.nodes.map(createNode);
     currentRails = createLevelRails(level, currentNodes);
+    currentBarriers = createLevelBarriers(level, currentRails);
+    updateTidalBarriers();
     dragSession = null;
     gameState.totalRails = currentRails.length;
     gameState.activeConnections = 0;
@@ -322,6 +408,7 @@
     gameState.isPaused = false;
     gameState.gameOver = false;
     gameState.isVictory = false;
+    window.reefHud?.notify("level-guidance", level.objective, 4500);
     return true;
   }
 
@@ -355,11 +442,16 @@
     gameState.completedLevels = [];
     gameState.score = 0;
     gameState.timer = 0;
+    gameState.levelElapsedTime = 0;
     gameState.pressure = firstLevel.initialPressure;
+    gameState.pressureUnsafeTime = 0;
     gameState.sterilizationProgress = 0;
+    gameState.chargeReserve = null;
+    gameState.maxChargeReserve = null;
     gameState.selectedNode = null;
     currentNodes = [];
     currentRails = [];
+    currentBarriers = [];
     dragSession = null;
     gameState.totalRails = 0;
     gameState.activeConnections = 0;
@@ -407,15 +499,28 @@
     if (gameState.currentScreen !== SCREEN_STATES.PLAYING || !gameState.isRunning) {
       return false;
     }
+    if (!isLevelObjectiveComplete()) {
+      return false;
+    }
 
     if (!gameState.completedLevels.includes(gameState.currentLevel)) {
       gameState.completedLevels.push(gameState.currentLevel);
       gameState.completedLevels.sort((a, b) => a - b);
     }
     unlockNextLevel();
+    const timeBonus = LEVEL_CONFIGS[gameState.currentLevel - 1].timerEnabled
+      ? Math.floor(gameState.timer * 5)
+      : 0;
+    const chargeBonus = Math.max(0, gameState.chargeReserve || 0) * 10;
+    gameState.score += timeBonus + chargeBonus;
+    gameState.score = Math.floor(gameState.score);
     bestScore = Math.max(bestScore, gameState.score);
     gameState.isRunning = false;
     gameState.isPaused = false;
+    gameState.networkStatus =
+      gameState.currentLevel === LEVEL_CONFIGS.length
+        ? "REEF RESTORED"
+        : "SECTOR COMPLETE";
 
     const finalLevelId = LEVEL_CONFIGS[LEVEL_CONFIGS.length - 1].id;
     if (gameState.currentLevel === finalLevelId) {
@@ -463,8 +568,12 @@
 
   function unlockNextLevel() {
     const nextLevelId = gameState.currentLevel + 1;
+    const prerequisitesComplete = LEVEL_CONFIGS
+      .filter((level) => level.id < gameState.currentLevel)
+      .every((level) => gameState.completedLevels.includes(level.id));
     if (
       !gameState.completedLevels.includes(gameState.currentLevel) ||
+      !prerequisitesComplete ||
       !LEVEL_CONFIGS.some((level) => level.id === nextLevelId) ||
       gameState.unlockedLevels.includes(nextLevelId)
     ) {
@@ -493,11 +602,15 @@
     elapsedTime += frameTime;
 
     if (gameState.currentScreen === SCREEN_STATES.PLAYING && gameState.isRunning) {
-      gameState.timer = Math.max(0, gameState.timer - frameTime);
-      if (gameState.timer === 0) {
-        gameState.currentScreen = SCREEN_STATES.GAME_OVER;
-        gameState.isRunning = false;
-        gameState.gameOver = true;
+      const level = LEVEL_CONFIGS[gameState.currentLevel - 1];
+      gameState.levelElapsedTime += frameTime;
+      updateTidalBarriers();
+
+      if (level.timerEnabled) {
+        gameState.timer = Math.max(0, gameState.timer - frameTime);
+        if (gameState.timer === 0) {
+          finishGame("time");
+        }
       }
     }
 
@@ -524,12 +637,211 @@
       updateRail(rail, frameTime);
     }
 
+    if (gameState.currentScreen === SCREEN_STATES.PLAYING && gameState.isRunning) {
+      updatePressureMechanic(frameTime);
+      if (gameState.currentScreen === SCREEN_STATES.PLAYING && gameState.isRunning) {
+        updateSterilization(frameTime);
+      }
+    }
+
     if (invalidHighlightTime > 0) {
       invalidHighlightTime = Math.max(0, invalidHighlightTime - frameTime);
       if (invalidHighlightTime === 0) {
         invalidNodeIds.clear();
       }
     }
+  }
+
+  function getPoweredNodePath() {
+    const source = currentNodes.find((node) => node.type === "source");
+    const target = currentNodes.find((node) => node.type === "target");
+    if (!source || !target) {
+      return [];
+    }
+
+    const previousNode = new Map([[source.id, null]]);
+    const queue = [source.id];
+    while (queue.length > 0) {
+      const currentId = queue.shift();
+      if (currentId === target.id) {
+        const path = [];
+        for (let nodeId = currentId; nodeId !== null; nodeId = previousNode.get(nodeId)) {
+          path.unshift(nodeId);
+        }
+        return path;
+      }
+
+      for (const rail of currentRails) {
+        if (!rail.active || rail.blocked || !rail.energyFlow) {
+          continue;
+        }
+        const nextId =
+          rail.startNodeId === currentId
+            ? rail.endNodeId
+            : rail.endNodeId === currentId
+              ? rail.startNodeId
+              : null;
+        if (nextId && !previousNode.has(nextId)) {
+          previousNode.set(nextId, currentId);
+          queue.push(nextId);
+        }
+      }
+    }
+    return [];
+  }
+
+  function isPressureWithinRange(level = getCurrentLevelConfiguration()) {
+    const range = level.completionRequirements.pressureRange;
+    return !range || (gameState.pressure >= range[0] && gameState.pressure <= range[1]);
+  }
+
+  function areRequiredBarriersOpen(level = getCurrentLevelConfiguration()) {
+    return (
+      !level.completionRequirements.barriersMustBeOpen ||
+      (currentBarriers.length > 0 && currentBarriers.every((barrier) => barrier.open))
+    );
+  }
+
+  function isNetworkReadyForSterilization() {
+    const level = getCurrentLevelConfiguration();
+    const requirements = level.completionRequirements;
+    if (gameState.activeConnections < requirements.requiredConnections) {
+      gameState.networkStatus = "CONNECT MORE RAILS";
+      return false;
+    }
+
+    if (
+      requirements.minimumChargeReserve !== undefined &&
+      gameState.chargeReserve < requirements.minimumChargeReserve
+    ) {
+      gameState.networkStatus = "PRESERVE CHARGE";
+      return false;
+    }
+
+    const path = getPoweredNodePath();
+    if (requirements.sourceTargetPath && path.length === 0) {
+      gameState.networkStatus = currentBarriers.some((barrier) => !barrier.open)
+        ? "WAITING FOR TIDE"
+        : "COMPLETE THE ROUTE";
+      return false;
+    }
+
+    if (
+      requirements.pressureRange &&
+      (!path.some((nodeId) => currentNodes.find((node) => node.id === nodeId)?.type === "regulator") ||
+        !isPressureWithinRange(level))
+    ) {
+      gameState.networkStatus = "STABILIZE PRESSURE";
+      return false;
+    }
+
+    if (!areRequiredBarriersOpen(level)) {
+      gameState.networkStatus = "WAITING FOR TIDE";
+      return false;
+    }
+
+    gameState.networkStatus = "STERILIZING";
+    return true;
+  }
+
+  function isLevelObjectiveComplete() {
+    const level = getCurrentLevelConfiguration();
+    const requirements = level.completionRequirements;
+    const path = getPoweredNodePath();
+    return (
+      gameState.activeConnections >= requirements.requiredConnections &&
+      (requirements.minimumChargeReserve === undefined ||
+        gameState.chargeReserve >= requirements.minimumChargeReserve) &&
+      gameState.sterilizationProgress >= requirements.sterilizationTarget &&
+      (!requirements.sourceTargetPath || path.length > 0) &&
+      (!requirements.pressureRange ||
+        (path.some((nodeId) => currentNodes.find((node) => node.id === nodeId)?.type === "regulator") &&
+          isPressureWithinRange(level))) &&
+      areRequiredBarriersOpen(level)
+    );
+  }
+
+  function updatePressureMechanic(deltaTime) {
+    const level = getCurrentLevelConfiguration();
+    const requirements = level.completionRequirements;
+    if (!requirements.pressureRange) {
+      return;
+    }
+
+    const path = getPoweredNodePath();
+    const regulatorOnline = path.some(
+      (nodeId) => currentNodes.find((node) => node.id === nodeId)?.type === "regulator",
+    );
+    const overload = Math.max(
+      0,
+      gameState.activeConnections - requirements.requiredConnections,
+    );
+
+    if (regulatorOnline) {
+      const targetPressure = Math.min(
+        requirements.pressureRange[1],
+        level.initialPressure + overload * 0.04,
+      );
+      gameState.pressure +=
+        (targetPressure - gameState.pressure) * Math.min(1, deltaTime * 0.8);
+    } else {
+      gameState.pressure -= (0.0025 + overload * 0.008) * deltaTime;
+    }
+    gameState.pressure = Math.min(1.05, Math.max(0, gameState.pressure));
+
+    if (isPressureWithinRange(level)) {
+      gameState.pressureUnsafeTime = 0;
+      return;
+    }
+
+    gameState.pressureUnsafeTime += deltaTime;
+    const failureGrace = requirements.pressureFailureGrace ?? 6;
+    if (gameState.pressureUnsafeTime >= failureGrace) {
+      finishGame("pressure");
+    }
+  }
+
+  function updateSterilization(deltaTime) {
+    if (!isNetworkReadyForSterilization()) {
+      return;
+    }
+
+    const level = getCurrentLevelConfiguration();
+    const target = level.completionRequirements.sterilizationTarget;
+    const previousProgress = gameState.sterilizationProgress;
+    gameState.sterilizationProgress = Math.min(
+      target,
+      previousProgress + level.sterilizationRate * deltaTime,
+    );
+    gameState.score +=
+      (gameState.sterilizationProgress - previousProgress) * 2;
+
+    if (gameState.sterilizationProgress >= target) {
+      completeLevel();
+    }
+  }
+
+  function finishGame(reason) {
+    if (gameState.currentScreen !== SCREEN_STATES.PLAYING || !gameState.isRunning) {
+      return false;
+    }
+
+    gameState.currentScreen = SCREEN_STATES.GAME_OVER;
+    gameState.isRunning = false;
+    gameState.isPaused = false;
+    gameState.gameOver = true;
+    gameState.networkStatus =
+      reason === "pressure" ? "PRESSURE FAILURE" : "TIME EXPIRED";
+    gameState.score = Math.floor(gameState.score);
+    bestScore = Math.max(bestScore, gameState.score);
+    saveGameData();
+    window.reefHud?.notify(
+      reason === "pressure" ? "pressure-warning" : "dive-failure",
+      reason === "pressure"
+        ? "Pressure remained outside the safe range for too long."
+        : "Dive timer expired. Retry to reconfigure the network.",
+    );
+    return true;
   }
 
   function createNode(configuration, index = 0) {
@@ -543,6 +855,7 @@
 
     return {
       id: configuration.id,
+      type: configuration.type || "relay",
       x: configuration.x,
       y: configuration.y,
       currentPosition: { x: configuration.x, y: configuration.y },
@@ -590,6 +903,52 @@
     );
   }
 
+  function createLevelBarriers(level, rails) {
+    const barriers = level.barrierConfiguration.barriers.map((configuration) => ({
+      ...configuration,
+      railKeys: configuration.railKeys.map(([startNodeId, endNodeId]) =>
+        [startNodeId, endNodeId].sort().join("|"),
+      ),
+      open: false,
+    }));
+
+    for (const barrier of barriers) {
+      for (const railKey of barrier.railKeys) {
+        const rail = rails.find(
+          (candidate) =>
+            [candidate.startNodeId, candidate.endNodeId].sort().join("|") ===
+            railKey,
+        );
+        if (rail) {
+          rail.barrierIds.push(barrier.id);
+        }
+      }
+    }
+    return barriers;
+  }
+
+  function updateTidalBarriers() {
+    const barriersById = new Map(currentBarriers.map((barrier) => [barrier.id, barrier]));
+    for (const barrier of currentBarriers) {
+      const phase =
+        (gameState.levelElapsedTime + (barrier.phaseOffset || 0)) % barrier.period;
+      barrier.open = phase < barrier.openDuration;
+    }
+
+    for (const rail of currentRails) {
+      const closedGate = rail.barrierIds.some(
+        (barrierId) => !barriersById.get(barrierId)?.open,
+      );
+      rail.blocked = rail.baseBlocked || closedGate;
+      rail.energyFlow = rail.active && !rail.blocked;
+    }
+    updateNodeConnections();
+  }
+
+  function getCurrentLevelConfiguration() {
+    return LEVEL_CONFIGS[gameState.currentLevel - 1];
+  }
+
   function createRail(configuration, nodesById) {
     const startNode = nodesById.get(configuration.startNodeId);
     const endNode = nodesById.get(configuration.endNodeId);
@@ -619,8 +978,14 @@
       width: Number.isFinite(configuration.width) ? configuration.width : 5,
       active: configuration.active === true,
       blocked: configuration.blocked === true,
+      baseBlocked: configuration.blocked === true,
       energyFlow: false,
       allowedChargeTypes,
+      chargeCost:
+        Number.isFinite(configuration.chargeCost) && configuration.chargeCost > 0
+          ? configuration.chargeCost
+          : 1,
+      barrierIds: [],
       controlPoint,
       controlOffset: controlPoint
         ? {
@@ -697,6 +1062,15 @@
           rail.active &&
           (rail.startNodeId === node.id || rail.endNodeId === node.id),
       );
+      node.energyFlowStatus = currentRails.some(
+        (rail) =>
+          rail.energyFlow &&
+          (rail.startNodeId === node.id || rail.endNodeId === node.id),
+      )
+        ? "FLOWING"
+        : node.connected
+          ? "GATE CLOSED"
+          : "IDLE";
     }
   }
 
@@ -711,13 +1085,73 @@
     }
 
     const rail = getRailForNodes(startNodeId, endNodeId);
-    if (!rail || rail.blocked || rail.active) {
+    if (!rail || rail.active) {
+      return false;
+    }
+
+    if (rail.blocked) {
+      window.reefHud?.notify("barrier-warning", "Tidal gate closed. Wait for the opening.");
+      return false;
+    }
+
+    const startNode = currentNodes.find((node) => node.id === startNodeId);
+    const endNode = currentNodes.find((node) => node.id === endNodeId);
+    const level = getCurrentLevelConfiguration();
+    if (!startNode || !endNode) {
+      return false;
+    }
+
+    if (
+      !rail.allowedChargeTypes.includes(startNode.chargeType) ||
+      !rail.allowedChargeTypes.includes(endNode.chargeType) ||
+      (level.completionRequirements.matchingChargeOnly &&
+        startNode.chargeType !== endNode.chargeType &&
+        startNode.type !== "filter" &&
+        endNode.type !== "filter")
+    ) {
+      invalidNodeIds = new Set([startNodeId, endNodeId]);
+      invalidHighlightTime = 0.9;
+      window.reefHud?.notify(
+        "charge-conflict",
+        `Charge conflict: ${startNode.chargeType} cannot connect to ${endNode.chargeType}.`,
+      );
+      return false;
+    }
+
+    if (
+      gameState.chargeReserve !== null &&
+      gameState.chargeReserve < rail.chargeCost
+    ) {
+      window.reefHud?.notify("charge-conflict", "Not enough charge reserve for this rail.");
+      return false;
+    }
+
+    const connectionLimit =
+      level.railConfiguration.maxConnectionsPerNode ?? Number.POSITIVE_INFINITY;
+    const connectedRailCount = (nodeId) =>
+      currentRails.filter(
+        (candidate) =>
+          candidate.active &&
+          (candidate.startNodeId === nodeId || candidate.endNodeId === nodeId),
+      ).length;
+    if (
+      connectedRailCount(startNodeId) >= connectionLimit ||
+      connectedRailCount(endNodeId) >= connectionLimit
+    ) {
+      window.reefHud?.notify(
+        "invalid-movement",
+        "Connection limit reached. Disconnect another rail before continuing.",
+      );
       return false;
     }
 
     rail.active = true;
-    rail.energyFlow = true;
+    rail.energyFlow = !rail.blocked;
     rail.activationEffect = 0.9;
+    if (gameState.chargeReserve !== null) {
+      gameState.chargeReserve -= rail.chargeCost;
+    }
+    gameState.score += 50;
     gameState.connectionStartNodeId = startNodeId;
     gameState.connectionDestinationNodeId = endNodeId;
     gameState.networkStatus = "CONNECTED";
@@ -745,6 +1179,12 @@
     rail.active = false;
     rail.energyFlow = false;
     rail.activationEffect = 0;
+    if (gameState.chargeReserve !== null) {
+      gameState.chargeReserve = Math.min(
+        gameState.maxChargeReserve,
+        gameState.chargeReserve + rail.chargeCost,
+      );
+    }
     gameState.connectionStartNodeId = rail.startNodeId;
     gameState.connectionDestinationNodeId = rail.endNodeId;
     gameState.networkStatus =
@@ -1202,6 +1642,13 @@
 
     if (rail.active) {
       disconnectNodes(rail.id);
+    } else if (rail.blocked) {
+      invalidNodeIds = new Set([startNodeId, endNodeId]);
+      invalidHighlightTime = 0.9;
+      window.reefHud?.notify(
+        "barrier-warning",
+        "Tidal gate closed. Wait for the opening before connecting this rail.",
+      );
     } else {
       connectNodes(startNodeId, endNodeId);
     }
@@ -1254,6 +1701,7 @@
       gameState.currentScreen === SCREEN_STATES.PAUSED
     ) {
       drawRails();
+      drawTidalBarriers();
       drawEnergyNodes();
     }
     drawTitle();
@@ -1262,6 +1710,58 @@
   function drawRails() {
     for (const rail of currentRails) {
       drawRail(rail);
+    }
+  }
+
+  function drawTidalBarriers() {
+    for (const barrier of currentBarriers) {
+      for (const railKey of barrier.railKeys) {
+        const rail = currentRails.find(
+          (candidate) =>
+            [candidate.startNodeId, candidate.endNodeId].sort().join("|") ===
+            railKey,
+        );
+        if (!rail) {
+          continue;
+        }
+
+        const point = getRailPoint(rail, 0.5);
+        const angle =
+          Math.atan2(rail.endY - rail.startY, rail.endX - rail.startX) +
+          Math.PI / 2;
+        context.save();
+        context.translate(point.x, point.y);
+        context.rotate(angle);
+        context.strokeStyle = barrier.open ? "#68ffe2" : "#ff809b";
+        context.fillStyle = barrier.open
+          ? "rgba(45, 237, 197, 0.2)"
+          : "rgba(235, 65, 108, 0.22)";
+        context.shadowColor = barrier.open ? "#45f5d0" : "#ff5b83";
+        context.shadowBlur = barrier.open ? 12 : 15;
+        context.lineWidth = 2;
+        context.beginPath();
+        context.arc(0, 0, 10, 0, Math.PI * 2);
+        context.fill();
+        context.stroke();
+        context.shadowBlur = 0;
+        context.lineWidth = 2.5;
+        context.beginPath();
+        if (barrier.open) {
+          context.moveTo(-6, -7);
+          context.lineTo(-6, -2);
+          context.moveTo(6, -7);
+          context.lineTo(6, -2);
+          context.moveTo(-6, 6);
+          context.lineTo(-6, 2);
+          context.moveTo(6, 6);
+          context.lineTo(6, 2);
+        } else {
+          context.moveTo(-7, 0);
+          context.lineTo(7, 0);
+        }
+        context.stroke();
+        context.restore();
+      }
     }
   }
 
@@ -2037,6 +2537,8 @@
     getRailById,
     getCurrentNodes: () => currentNodes,
     getCurrentRails: () => currentRails,
+    getCurrentBarriers: () => currentBarriers,
+    getPoweredNodePath,
     pauseGame,
     resumeGame,
     completeLevel,

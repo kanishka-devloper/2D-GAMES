@@ -48,7 +48,17 @@
     connectionStart: document.getElementById("connectionStart"),
     connectionDestination: document.getElementById("connectionDestination"),
     networkStatus: document.getElementById("networkStatus"),
+    missionObjective: document.getElementById("missionObjective"),
+    chargeReserve: document.getElementById("chargeReserve"),
+    barrierStatus: document.getElementById("barrierStatus"),
     pauseOverlay: document.getElementById("pauseOverlay"),
+    resultOverlay: document.getElementById("missionResultOverlay"),
+    resultSigil: document.getElementById("missionResultSigil"),
+    resultKicker: document.getElementById("missionResultKicker"),
+    resultTitle: document.getElementById("missionResultTitle"),
+    resultMessage: document.getElementById("missionResultMessage"),
+    resultScore: document.getElementById("missionResultScore"),
+    resultPrimary: document.getElementById("missionResultPrimary"),
     notifications: document.getElementById("gameNotifications"),
   };
 
@@ -61,6 +71,9 @@
     "pressure-warning": "Chamber pressure is outside the safe range.",
     "sterilization-progress": "Sterilization progress updated.",
     "level-completion": "Level complete.",
+    "level-guidance": "Follow the mission objective to complete this sector.",
+    "barrier-warning": "Tidal gate closed. Wait for the opening.",
+    "dive-failure": "Dive failed. Retry to reconfigure the network.",
   };
   const notificationTimeouts = new WeakMap();
   let lastScreen = game.state.currentScreen;
@@ -283,28 +296,42 @@
 
   function updateTimer() {
     const state = game.state;
+    const level = getCurrentLevel();
     const hasTimer =
       state.currentScreen === game.screens.PLAYING ||
       state.currentScreen === game.screens.PAUSED ||
       state.currentScreen === game.screens.GAME_OVER ||
       state.currentScreen === game.screens.LEVEL_COMPLETE ||
       state.currentScreen === game.screens.FINAL_VICTORY;
+    const timerEnabled = Boolean(level?.timerEnabled);
+    const showTimer = hasTimer && timerEnabled;
     const timer = Math.max(0, Number(state.timer) || 0);
     const severity = timer <= 10 ? "critical" : timer <= 30 ? "warning" : "normal";
 
-    setText(elements.timerValue, hasTimer ? formatTime(timer) : "--:--");
+    setText(elements.timerValue, showTimer ? formatTime(timer) : "--:--");
     setText(
       elements.timerStatus,
       state.currentScreen === game.screens.PAUSED
-        ? "TIMER PAUSED"
+        ? timerEnabled
+          ? "TIMER PAUSED"
+          : "DIVE PAUSED"
         : state.currentScreen === game.screens.GAME_OVER
-          ? "TIME EXPIRED"
-          : hasTimer
+          ? state.networkStatus === "PRESSURE FAILURE"
+            ? "PRESSURE FAILURE"
+            : "TIME EXPIRED"
+          : state.currentScreen === game.screens.LEVEL_COMPLETE ||
+              state.currentScreen === game.screens.FINAL_VICTORY
+            ? timerEnabled
+              ? "TIME AT COMPLETION"
+              : "NO TIME LIMIT"
+          : showTimer
             ? "DIVE SYSTEM ACTIVE"
+            : state.currentScreen === game.screens.PLAYING
+              ? "NO TIME LIMIT"
             : "DIVE NOT STARTED",
     );
     elements.timerPanel.dataset.state =
-      hasTimer && state.currentScreen !== game.screens.GAME_OVER
+      showTimer && state.currentScreen !== game.screens.GAME_OVER
         ? severity
         : "normal";
   }
@@ -318,7 +345,10 @@
       [game.screens.PLAYING]: "ACTIVE",
       [game.screens.PAUSED]: "PAUSED",
       [game.screens.LEVEL_COMPLETE]: "COMPLETE",
-      [game.screens.GAME_OVER]: "TIME EXPIRED",
+      [game.screens.GAME_OVER]:
+        game.state.networkStatus === "PRESSURE FAILURE"
+          ? "PRESSURE FAILURE"
+          : "TIME EXPIRED",
       [game.screens.FINAL_VICTORY]: "VICTORY",
     };
 
@@ -405,6 +435,21 @@
       elements.networkStatus,
       String(game.state.networkStatus || "STANDBY").toUpperCase(),
     );
+    setText(elements.missionObjective, getCurrentLevel()?.objective || "—");
+    setText(
+      elements.chargeReserve,
+      game.state.chargeReserve === null
+        ? "—"
+        : `${game.state.chargeReserve} / ${game.state.maxChargeReserve}`,
+    );
+    const barriers = game.getCurrentBarriers?.() || [];
+    const openBarriers = barriers.filter((barrier) => barrier.open).length;
+    setText(
+      elements.barrierStatus,
+      barriers.length === 0
+        ? "NOT ACTIVE"
+        : `${openBarriers}/${barriers.length} OPEN`,
+    );
   }
 
   function updateControls() {
@@ -463,6 +508,57 @@
     elements.levelSelectScreen.hidden = screen !== game.screens.LEVEL_SELECT;
     elements.howToScreen.hidden = screen !== game.screens.HOW_TO_PLAY;
     elements.settingsScreen.hidden = screen !== game.screens.SETTINGS;
+    updateResultOverlay(screen);
+  }
+
+  function updateResultOverlay(screen) {
+    const isComplete = screen === game.screens.LEVEL_COMPLETE;
+    const isGameOver = screen === game.screens.GAME_OVER;
+    const isVictory = screen === game.screens.FINAL_VICTORY;
+    const visible = isComplete || isGameOver || isVictory;
+    const level = getCurrentLevel();
+    elements.resultOverlay.hidden = !visible;
+    if (!visible || !level) {
+      return;
+    }
+
+    elements.resultOverlay.dataset.result = isVictory
+      ? "victory"
+      : isGameOver
+        ? "failure"
+        : "complete";
+    setText(elements.resultSigil, isVictory ? "★" : isGameOver ? "!" : "✓");
+    setText(
+      elements.resultKicker,
+      isVictory
+        ? "REEF NETWORK RESTORED"
+        : isGameOver
+          ? "DIVE REPORT // FAILED"
+          : "DIVE REPORT // SUCCESS",
+    );
+    setText(
+      elements.resultTitle,
+      isVictory ? "FINAL VICTORY" : isGameOver ? "DIVE FAILED" : "SECTOR STABLE",
+    );
+    setText(
+      elements.resultMessage,
+      isVictory
+        ? "All five sectors are restored. The reef network is stable."
+        : isGameOver
+          ? game.state.networkStatus === "PRESSURE FAILURE"
+            ? "Pressure exceeded safe limits. Reconfigure the network and retry."
+            : "Time expired before sterilization finished. Reconfigure the network and retry."
+          : `${level.name} complete. Sector ${String(level.id + 1).padStart(2, "0")} is now unlocked.`,
+    );
+    setText(elements.resultScore, Math.floor(game.state.score));
+    setText(
+      elements.resultPrimary,
+      isComplete
+        ? "NEXT SECTOR"
+        : isVictory
+          ? "REPLAY FINAL SECTOR"
+          : "RETRY SECTOR",
+    );
   }
 
   function updateScreenNotifications() {
@@ -568,6 +664,16 @@
         } else {
           game.startLevel(game.state.currentLevel);
         }
+        break;
+      case "continue-result":
+        if (game.state.currentScreen === game.screens.LEVEL_COMPLETE) {
+          game.startLevel(game.state.currentLevel + 1);
+        } else {
+          game.startLevel(game.state.currentLevel);
+        }
+        break;
+      case "return-menu":
+        game.returnToMenu();
         break;
       case "toggle-sound":
         game.setSoundEnabled(!game.state.soundEnabled);
