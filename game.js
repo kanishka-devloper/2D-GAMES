@@ -5,15 +5,51 @@
   const HEIGHT = 720;
   const MAX_DELTA_TIME = 0.05;
   const PARTICLE_COUNT = 72;
+  const SAVE_KEY = "bioluminescentReefSave";
+  const SCREEN_STATES = Object.freeze({
+    MAIN_MENU: "MAIN_MENU",
+    LEVEL_SELECT: "LEVEL_SELECT",
+    HOW_TO_PLAY: "HOW_TO_PLAY",
+    PLAYING: "PLAYING",
+    PAUSED: "PAUSED",
+    LEVEL_COMPLETE: "LEVEL_COMPLETE",
+    GAME_OVER: "GAME_OVER",
+    FINAL_VICTORY: "FINAL_VICTORY",
+  });
+  const LEVEL_CONFIGS = window.LEVEL_CONFIGS;
   const canvas = document.getElementById("gameCanvas");
+  const gameState = {
+    currentScreen: SCREEN_STATES.MAIN_MENU,
+    currentLevel: 1,
+    unlockedLevels: [1],
+    completedLevels: [],
+    score: 0,
+    timer: 0,
+    pressure: 1,
+    sterilizationProgress: 0,
+    selectedNode: null,
+    isRunning: false,
+    isPaused: false,
+    gameOver: false,
+    isVictory: false,
+    soundEnabled: true,
+  };
 
   let context;
   let previousFrameTime = 0;
   let elapsedTime = 0;
   let particles = [];
+  let bestScore = 0;
+  let frameLoopStarted = false;
 
-  function initializeGame() {
+  function initGame() {
+    if (frameLoopStarted) {
+      return;
+    }
+
     try {
+      validateLevelConfigurations();
+
       if (!(canvas instanceof HTMLCanvasElement)) {
         throw new Error('Canvas element with ID "gameCanvas" was not found.');
       }
@@ -23,7 +59,13 @@
         throw new Error("A 2D Canvas rendering context is not available.");
       }
 
+      const savedData = readSaveData();
+      gameState.unlockedLevels = savedData.unlockedLevels;
+      gameState.completedLevels = savedData.completedLevels;
+      gameState.soundEnabled = savedData.soundEnabled;
+      bestScore = savedData.bestScore;
       particles = createParticles();
+      frameLoopStarted = true;
       requestAnimationFrame(gameLoop);
     } catch (error) {
       console.error("Game initialization failed:", error);
@@ -31,9 +73,249 @@
     }
   }
 
+  function validateLevelConfigurations() {
+    if (!Array.isArray(LEVEL_CONFIGS) || LEVEL_CONFIGS.length !== 5) {
+      throw new Error("Exactly five level configurations are required.");
+    }
+
+    const levelIds = new Set(LEVEL_CONFIGS.map((level) => level.id));
+    if (
+      levelIds.size !== 5 ||
+      ![1, 2, 3, 4, 5].every((levelId) => levelIds.has(levelId))
+    ) {
+      throw new Error("Level configurations must have unique IDs from 1 to 5.");
+    }
+
+    for (const level of LEVEL_CONFIGS) {
+      if (
+        !level.name ||
+        !level.difficulty ||
+        !level.nodeConfiguration ||
+        !level.railConfiguration ||
+        !level.barrierConfiguration ||
+        !Number.isFinite(level.initialPressure) ||
+        !Number.isFinite(level.timeLimit) ||
+        !level.completionRequirements
+      ) {
+        throw new Error(`Level ${level.id} is missing required configuration.`);
+      }
+    }
+  }
+
+  function readSaveData() {
+    const defaults = {
+      unlockedLevels: [1],
+      completedLevels: [],
+      bestScore: 0,
+      soundEnabled: true,
+    };
+
+    try {
+      const savedText = window.localStorage.getItem(SAVE_KEY);
+      if (!savedText) {
+        return defaults;
+      }
+
+      const saved = JSON.parse(savedText);
+      if (!saved || typeof saved !== "object" || Array.isArray(saved)) {
+        throw new Error("Saved game data must be an object.");
+      }
+
+      const validIds = new Set(LEVEL_CONFIGS.map((level) => level.id));
+      const completedLevels = Array.isArray(saved.completedLevels)
+        ? [...new Set(saved.completedLevels.filter((id) => validIds.has(id)))]
+        : [];
+      const unlockedLevels = Array.isArray(saved.unlockedLevels)
+        ? [...new Set(saved.unlockedLevels.filter((id) => validIds.has(id)))]
+        : [1];
+
+      if (!unlockedLevels.includes(1)) {
+        unlockedLevels.push(1);
+      }
+      for (const levelId of completedLevels) {
+        if (!unlockedLevels.includes(levelId)) {
+          unlockedLevels.push(levelId);
+        }
+        const nextLevelId = levelId + 1;
+        if (validIds.has(nextLevelId) && !unlockedLevels.includes(nextLevelId)) {
+          unlockedLevels.push(nextLevelId);
+        }
+      }
+
+      return {
+        unlockedLevels: unlockedLevels.sort((a, b) => a - b),
+        completedLevels: completedLevels.sort((a, b) => a - b),
+        bestScore:
+          Number.isFinite(saved.bestScore) && saved.bestScore >= 0
+            ? saved.bestScore
+            : 0,
+        soundEnabled:
+          typeof saved.soundEnabled === "boolean" ? saved.soundEnabled : true,
+      };
+    } catch (error) {
+      console.warn("Unable to load saved game data; using defaults.", error);
+      return defaults;
+    }
+  }
+
+  function saveGameData() {
+    try {
+      window.localStorage.setItem(
+        SAVE_KEY,
+        JSON.stringify({
+          unlockedLevels: gameState.unlockedLevels,
+          completedLevels: gameState.completedLevels,
+          bestScore,
+          soundEnabled: gameState.soundEnabled,
+        }),
+      );
+    } catch (error) {
+      console.warn("Unable to save game data.", error);
+    }
+  }
+
+  function startLevel(levelId) {
+    if (!gameState.unlockedLevels.includes(levelId)) {
+      return false;
+    }
+
+    return loadLevel(levelId);
+  }
+
+  function loadLevel(levelId) {
+    const level = LEVEL_CONFIGS.find((configuration) => configuration.id === levelId);
+    if (!level || !gameState.unlockedLevels.includes(levelId)) {
+      return false;
+    }
+
+    gameState.currentLevel = level.id;
+    gameState.currentScreen = SCREEN_STATES.PLAYING;
+    gameState.score = 0;
+    gameState.timer = level.timeLimit;
+    gameState.pressure = level.initialPressure;
+    gameState.sterilizationProgress = 0;
+    gameState.selectedNode = null;
+    gameState.isRunning = true;
+    gameState.isPaused = false;
+    gameState.gameOver = false;
+    gameState.isVictory = false;
+    return true;
+  }
+
+  function pauseGame() {
+    if (gameState.currentScreen !== SCREEN_STATES.PLAYING || !gameState.isRunning) {
+      return false;
+    }
+
+    gameState.currentScreen = SCREEN_STATES.PAUSED;
+    gameState.isRunning = false;
+    gameState.isPaused = true;
+    return true;
+  }
+
+  function resumeGame() {
+    if (gameState.currentScreen !== SCREEN_STATES.PAUSED || !gameState.isPaused) {
+      return false;
+    }
+
+    gameState.currentScreen = SCREEN_STATES.PLAYING;
+    gameState.isRunning = true;
+    gameState.isPaused = false;
+    return true;
+  }
+
+  function completeLevel() {
+    if (gameState.currentScreen !== SCREEN_STATES.PLAYING || !gameState.isRunning) {
+      return false;
+    }
+
+    if (!gameState.completedLevels.includes(gameState.currentLevel)) {
+      gameState.completedLevels.push(gameState.currentLevel);
+      gameState.completedLevels.sort((a, b) => a - b);
+    }
+    unlockNextLevel();
+    bestScore = Math.max(bestScore, gameState.score);
+    gameState.isRunning = false;
+    gameState.isPaused = false;
+
+    const finalLevelId = LEVEL_CONFIGS[LEVEL_CONFIGS.length - 1].id;
+    if (gameState.currentLevel === finalLevelId) {
+      gameState.currentScreen = SCREEN_STATES.FINAL_VICTORY;
+      gameState.isVictory = true;
+    } else {
+      gameState.currentScreen = SCREEN_STATES.LEVEL_COMPLETE;
+    }
+
+    saveGameData();
+    return true;
+  }
+
+  function resetLevel() {
+    return loadLevel(gameState.currentLevel);
+  }
+
+  function returnToMenu() {
+    showScreen(SCREEN_STATES.MAIN_MENU);
+    gameState.selectedNode = null;
+    gameState.gameOver = false;
+    gameState.isVictory = false;
+  }
+
+  function showScreen(screen) {
+    const navigableScreens = [
+      SCREEN_STATES.MAIN_MENU,
+      SCREEN_STATES.LEVEL_SELECT,
+      SCREEN_STATES.HOW_TO_PLAY,
+    ];
+    if (!navigableScreens.includes(screen)) {
+      return false;
+    }
+
+    gameState.currentScreen = screen;
+    gameState.isRunning = false;
+    gameState.isPaused = false;
+    return true;
+  }
+
+  function unlockNextLevel() {
+    const nextLevelId = gameState.currentLevel + 1;
+    if (
+      !gameState.completedLevels.includes(gameState.currentLevel) ||
+      !LEVEL_CONFIGS.some((level) => level.id === nextLevelId) ||
+      gameState.unlockedLevels.includes(nextLevelId)
+    ) {
+      return false;
+    }
+
+    gameState.unlockedLevels.push(nextLevelId);
+    gameState.unlockedLevels.sort((a, b) => a - b);
+    saveGameData();
+    return true;
+  }
+
+  function setSoundEnabled(enabled) {
+    if (typeof enabled !== "boolean") {
+      return false;
+    }
+
+    gameState.soundEnabled = enabled;
+    saveGameData();
+    return true;
+  }
+
   function update(deltaTime) {
-    const frameTime = Math.min(deltaTime, MAX_DELTA_TIME);
+    const safeDelta = Number.isFinite(deltaTime) ? Math.max(0, deltaTime) : 0;
+    const frameTime = Math.min(safeDelta, MAX_DELTA_TIME);
     elapsedTime += frameTime;
+
+    if (gameState.currentScreen === SCREEN_STATES.PLAYING && gameState.isRunning) {
+      gameState.timer = Math.max(0, gameState.timer - frameTime);
+      if (gameState.timer === 0) {
+        gameState.currentScreen = SCREEN_STATES.GAME_OVER;
+        gameState.isRunning = false;
+        gameState.gameOver = true;
+      }
+    }
 
     for (const particle of particles) {
       particle.y -= particle.speed * frameTime;
@@ -453,6 +735,11 @@
   }
 
   function drawTitle() {
+    if (gameState.currentScreen !== SCREEN_STATES.MAIN_MENU) {
+      drawScreenTitle();
+      return;
+    }
+
     const titleGlow = context.createRadialGradient(640, 326, 35, 640, 326, 310);
     titleGlow.addColorStop(0, "rgba(3, 24, 48, 0.52)");
     titleGlow.addColorStop(0.64, "rgba(3, 24, 48, 0.24)");
@@ -476,6 +763,40 @@
     context.shadowBlur = 0;
   }
 
+  function drawScreenTitle() {
+    const level = LEVEL_CONFIGS.find(
+      (configuration) => configuration.id === gameState.currentLevel,
+    );
+    const labels = {
+      [SCREEN_STATES.LEVEL_SELECT]: "SELECT A DIVE SITE",
+      [SCREEN_STATES.HOW_TO_PLAY]: "HOW TO PLAY",
+      [SCREEN_STATES.PLAYING]: level ? level.name.toUpperCase() : "REEF NETWORK",
+      [SCREEN_STATES.PAUSED]: "DIVE PAUSED",
+      [SCREEN_STATES.LEVEL_COMPLETE]: "LEVEL COMPLETE",
+      [SCREEN_STATES.GAME_OVER]: "DIVE COMPLETE",
+      [SCREEN_STATES.FINAL_VICTORY]: "REEF NETWORK RESTORED",
+    };
+
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    context.fillStyle = "#b9fbff";
+    context.font = "700 42px Arial, Helvetica, sans-serif";
+    context.shadowColor = "rgba(70, 235, 246, 0.5)";
+    context.shadowBlur = 18;
+    context.fillText(labels[gameState.currentScreen] || "BIOLUMINESCENT REEF", WIDTH / 2, HEIGHT / 2 - 24);
+    context.shadowBlur = 0;
+
+    if (gameState.currentScreen === SCREEN_STATES.PLAYING && level) {
+      context.fillStyle = "#69d9e8";
+      context.font = "20px Arial, Helvetica, sans-serif";
+      context.fillText(
+        `LEVEL ${level.id}  ·  ${level.difficulty.toUpperCase()}`,
+        WIDTH / 2,
+        HEIGHT / 2 + 30,
+      );
+    }
+  }
+
   function gameLoop(timestamp) {
     const deltaTime =
       previousFrameTime === 0 ? 0 : (timestamp - previousFrameTime) / 1000;
@@ -484,8 +805,11 @@
     try {
       update(deltaTime);
       render();
-      requestAnimationFrame(gameLoop);
+      if (frameLoopStarted) {
+        requestAnimationFrame(gameLoop);
+      }
     } catch (error) {
+      frameLoopStarted = false;
       console.error("Game loop failed:", error);
       displayError(error);
     }
@@ -510,5 +834,25 @@
     );
   }
 
-  initializeGame();
+  window.reefGame = {
+    state: gameState,
+    screens: SCREEN_STATES,
+    levels: LEVEL_CONFIGS,
+    initGame,
+    startLevel,
+    loadLevel,
+    update,
+    render,
+    pauseGame,
+    resumeGame,
+    completeLevel,
+    resetLevel,
+    returnToMenu,
+    showScreen,
+    unlockNextLevel,
+    setSoundEnabled,
+    getBestScore: () => bestScore,
+  };
+
+  initGame();
 })();
