@@ -757,6 +757,8 @@
   let lastTidalGatesOpen = false;
   let lastSterilizationMilestone = 0;
   let nearCompletionNotified = false;
+  let longDiveHintOffered = false;
+  let playtimeSaveAccumulator = 0;
   let invalidFeedbackCount = 0;
   let lastInvalidFeedbackKey = "";
   let lastInvalidFeedbackAttempt = 0;
@@ -1162,6 +1164,8 @@
       totalLevelsCompleted: 0,
       totalAttempts: 0,
       failedAttempts: 0,
+      totalPlaytime: 0,
+      totalRetries: 0,
       totalSuccessfulConnections: 0,
       totalHintsUsed: 0,
       totalStarsEarned: 0,
@@ -1728,6 +1732,11 @@
       ),
       totalAttempts: safeCount(statistics.totalAttempts),
       failedAttempts: safeCount(statistics.failedAttempts),
+      totalPlaytime: safeDuration(statistics.totalPlaytime),
+      totalRetries: safeCount(
+        statistics.totalRetries,
+        Math.max(0, safeCount(statistics.totalAttempts) - completedLevels.length),
+      ),
       totalSuccessfulConnections: safeCount(
         statistics.totalSuccessfulConnections,
       ),
@@ -2939,6 +2948,8 @@
     lastTidalGatesOpen = false;
     lastSterilizationMilestone = 0;
     nearCompletionNotified = false;
+    longDiveHintOffered = false;
+    playtimeSaveAccumulator = 0;
     invalidFeedbackCount = 0;
     lastInvalidFeedbackKey = "";
     lastInvalidFeedbackAttempt = 0;
@@ -3131,6 +3142,26 @@
   function getContextualHint() {
     const level = getCurrentLevelConfiguration();
     const requirements = level.completionRequirements;
+    if (gameState.invalidConnectionsThisLevel >= 3) {
+      if (requirements.matchingChargeOnly) {
+        return "Repeated mismatches indicate a charge issue. Match the source charge before choosing the next rail.";
+      }
+      if (requirements.pressureRange) {
+        return "Repeated route errors are interrupting stabilisation. Restore the route first, then adjust pressure with the regulator.";
+      }
+      if (requirements.barriersMustBeOpen) {
+        return "Repeated blocked connections may be timing-related. Wait for the displayed tide gates to open, then try the rail.";
+      }
+    }
+    if (gameState.levelElapsedTime > 45) {
+      const incompleteSideMission = CAMPAIGN_STORY[level.id - 1]?.sideMissions.find(
+        (mission) =>
+          !gameState.completedSideMissions.includes(mission.id),
+      );
+      if (incompleteSideMission) {
+        return `Your optional objective is still available: ${incompleteSideMission.description}`;
+      }
+    }
     const route = findHintRoute(level);
     if (route) {
       const nextRail = route.rails.find(
@@ -3318,6 +3349,11 @@
       3,
       levelStats.consecutiveFailures + 1,
     );
+    gameState.statistics.totalRetries = Math.max(
+      0,
+      gameState.statistics.totalAttempts -
+        gameState.statistics.totalLevelsCompleted,
+    );
     gameState.currentAttemptRecorded = true;
     saveGameData();
     return true;
@@ -3434,6 +3470,11 @@
   function getPerformanceSummary() {
     const statistics = gameState.statistics;
     return {
+      totalPlaytime: statistics.totalPlaytime,
+      totalRetries: statistics.totalRetries || Math.max(
+        0,
+        statistics.totalAttempts - statistics.totalLevelsCompleted,
+      ),
       averageCompletionTime:
         statistics.totalLevelsCompleted > 0
           ? statistics.totalCompletionTime / statistics.totalLevelsCompleted
@@ -3959,6 +4000,27 @@
     if (gameplayActive) {
       const level = LEVEL_CONFIGS[gameState.currentLevel - 1];
       gameState.levelElapsedTime += frameTime;
+      if (gameState.activeMode === "CAMPAIGN") {
+        gameState.statistics.totalPlaytime += frameTime;
+        playtimeSaveAccumulator += frameTime;
+        if (playtimeSaveAccumulator >= 5) {
+          playtimeSaveAccumulator = 0;
+          saveGameData();
+        }
+      }
+      if (
+        gameState.levelElapsedTime > 45 &&
+        !longDiveHintOffered &&
+        gameState.hintsUsedThisLevel < gameState.activeHintLimit &&
+        gameState.activeMode !== "PRACTICE"
+      ) {
+        longDiveHintOffered = true;
+        window.reefHud?.notify(
+          "hint-provided",
+          "This dive is taking longer than usual. An optional contextual hint is available.",
+          5200,
+        );
+      }
       updateTidalBarriers();
       const requirements = level.completionRequirements;
       if (requirements.sourceTargetPath || requirements.pressureRange) {

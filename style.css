@@ -2688,6 +2688,75 @@ input:focus-visible,
   gap: 10px;
 }
 
+.intelligence-panels {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.recommendation-panel,
+.challenge-suggestion-panel {
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid rgba(88, 208, 218, 0.22);
+  border-radius: 9px;
+  background: rgba(4, 27, 46, 0.72);
+}
+
+.recommendation-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.intelligence-card {
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+  padding: 9px;
+  border: 1px solid rgba(113, 180, 190, 0.22);
+  border-radius: 8px;
+  background: linear-gradient(145deg, rgba(9, 52, 67, 0.78), rgba(5, 24, 43, 0.82));
+}
+
+.intelligence-card strong {
+  color: #ddffff;
+  font-size: 9px;
+  letter-spacing: 0.06em;
+}
+
+.intelligence-card p {
+  min-height: 30px;
+  margin: 0;
+  color: #a9cbd0;
+  font-size: 8px;
+  line-height: 1.45;
+}
+
+.intelligence-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.intelligence-actions .screen-button {
+  min-height: 28px;
+  padding: 6px 8px;
+  font-size: 8px;
+}
+
+.intelligence-dismiss {
+  border: 0;
+  background: transparent;
+  color: #7faab2;
+  cursor: pointer;
+  font-size: 7px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
 .progress-metric {
   min-width: 0;
   min-height: 82px;

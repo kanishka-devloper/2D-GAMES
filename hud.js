@@ -65,7 +65,15 @@
       "statChallengeCompletions",
     ),
     statInvalidConnections: document.getElementById("statInvalidConnections"),
+    statTotalPlaytime: document.getElementById("statTotalPlaytime"),
+    statTotalRetries: document.getElementById("statTotalRetries"),
+    statOptionalMissions: document.getElementById("statOptionalMissions"),
+    statDiscoveryCompletion: document.getElementById("statDiscoveryCompletion"),
+    statAchievementsEarned: document.getElementById("statAchievementsEarned"),
+    statCoopAchievements: document.getElementById("statCoopAchievements"),
     levelPerformanceCards: document.getElementById("levelPerformanceCards"),
+    recommendationCards: document.getElementById("recommendationCards"),
+    challengeSuggestionCards: document.getElementById("challengeSuggestionCards"),
     resetDialog: document.getElementById("resetProgressDialog"),
     masterVolume: document.getElementById("masterVolume"),
     masterVolumeValue: document.getElementById("masterVolumeValue"),
@@ -230,6 +238,8 @@
   let teamDashboardResumesDive = false;
   let teamAchievementSignature = "";
   let previousMenuScreen = game.screens.MAIN_MENU;
+  const dismissedRecommendations = new Set();
+  const dismissedChallenges = new Set();
 
   function setText(element, value) {
     const text = String(value);
@@ -484,9 +494,14 @@
       statistics.totalStarsEarned,
       statistics.failedAttempts,
       statistics.totalCompletionTime,
+      statistics.totalPlaytime,
+      statistics.totalRetries,
       statistics.totalLowHintCompletions,
       statistics.totalInvalidConnections,
       statistics.totalChallengesCompleted,
+      game.state.discoveredObjects.join(","),
+      game.state.completedSideMissions.join(","),
+      game.state.cooperativeProgress.achievements.join(","),
       game.state.dailyChallengeCompletions,
       bestPerformanceSignature,
       levelAnalyticsSignature,
@@ -549,6 +564,32 @@
       elements.statInvalidConnections,
       statistics.totalInvalidConnections,
     );
+    setText(
+      elements.statTotalPlaytime,
+      formatTime(summary.totalPlaytime),
+    );
+    setText(
+      elements.statTotalRetries,
+      summary.totalRetries,
+    );
+    const campaignSummary = game.getCampaignSummary();
+    setText(
+      elements.statOptionalMissions,
+      `${campaignSummary.sideMissionsCompleted}`,
+    );
+    setText(
+      elements.statDiscoveryCompletion,
+      `${campaignSummary.discoveriesFound} / ${campaignSummary.totalDiscoveries}`,
+    );
+    setText(
+      elements.statAchievementsEarned,
+      `${campaignSummary.achievements}`,
+    );
+    setText(
+      elements.statCoopAchievements,
+      `${game.state.cooperativeProgress.achievements.length}`,
+    );
+    renderIntelligentPanels(statistics, campaignSummary);
     elements.levelPerformanceCards.replaceChildren(
       ...game.levels.map((level) => renderLevelPerformance(level)),
     );
@@ -601,6 +642,153 @@
         return card;
       }),
     );
+  }
+
+  function createIntelligenceCard(title, reason, actionLabel, actionData, dismissKey, dismissedSet) {
+    const card = document.createElement("article");
+    card.className = "intelligence-card";
+    if (dismissedSet.has(dismissKey)) {
+      card.hidden = true;
+      return card;
+    }
+    const heading = document.createElement("strong");
+    heading.textContent = title;
+    const copy = document.createElement("p");
+    copy.textContent = reason;
+    const actions = document.createElement("div");
+    actions.className = "intelligence-actions";
+    if (actionLabel) {
+      const action = document.createElement("button");
+      action.className = "screen-button screen-button-primary";
+      action.type = "button";
+      action.dataset.action = actionData;
+      action.textContent = actionLabel;
+      actions.append(action);
+    }
+    const dismiss = document.createElement("button");
+    dismiss.className = "intelligence-dismiss";
+    dismiss.type = "button";
+    dismiss.textContent = "DISMISS";
+    dismiss.setAttribute("aria-label", `Dismiss recommendation: ${title}`);
+    dismiss.addEventListener("click", () => {
+      dismissedSet.add(dismissKey);
+      card.remove();
+    });
+    actions.append(dismiss);
+    card.append(heading, copy, actions);
+    return card;
+  }
+
+  function renderIntelligentPanels(statistics, campaignSummary) {
+    const recommendations = [];
+    const replayLevel = game.levels
+      .filter((level) => game.state.completedLevels.includes(level.id))
+      .map((level) => ({
+        level,
+        stars: statistics.bestPerformanceByLevel[level.id]?.stars || 0,
+      }))
+      .sort((a, b) => a.stars - b.stars)[0];
+    if (replayLevel && replayLevel.stars < 3) {
+      recommendations.push({
+        key: `replay-${replayLevel.level.id}`,
+        title: `IMPROVE LEVEL ${String(replayLevel.level.id).padStart(2, "0")}`,
+        reason: `Your best is ${replayLevel.stars}/3 stars. A replay can raise its score and completion record.`,
+        actionLabel: "REPLAY SECTOR",
+        actionData: "open-level-select",
+      });
+    }
+    if (campaignSummary.discoveriesFound < campaignSummary.totalDiscoveries) {
+      recommendations.push({
+        key: "explore-discoveries",
+        title: "COMPLETE THE DISCOVERY JOURNAL",
+        reason: `${campaignSummary.discoveriesFound} of ${campaignSummary.totalDiscoveries} reef discoveries are currently logged.`,
+        actionLabel: "OPEN JOURNAL",
+        actionData: "open-journal",
+      });
+    }
+    if (campaignSummary.sideMissionsCompleted < game.levels.length) {
+      recommendations.push({
+        key: "side-missions",
+        title: "TRY AN OPTIONAL MISSION",
+        reason: `${campaignSummary.sideMissionsCompleted} optional missions are complete. Available side objectives offer extra rewards.`,
+        actionLabel: "SELECT DIVE",
+        actionData: "open-level-select",
+      });
+    }
+    const nextLevel = game.levels.find(
+      (level) => game.state.unlockedLevels.includes(level.id) &&
+        !game.state.completedLevels.includes(level.id),
+    );
+    if (nextLevel) {
+      recommendations.push({
+        key: `practice-${nextLevel.id}`,
+        title: `PRACTICE LEVEL ${String(nextLevel.id).padStart(2, "0")}`,
+        reason: `${nextLevel.name} introduces mechanics you can rehearse before a campaign attempt.`,
+        actionLabel: "OPEN LEVELS",
+        actionData: "open-level-select",
+      });
+    }
+    if (game.state.cooperativeProgress.completedChallenges.length < game.state.cooperativeProgress.totals.attempts) {
+      recommendations.push({
+        key: "co-op-challenge",
+        title: "ATTEMPT A TEAM CHALLENGE",
+        reason: "Local co-op has an available shared objective and keeps its progress separate.",
+        actionLabel: "GAME MODES",
+        actionData: "open-game-modes",
+      });
+    }
+    if (recommendations.length === 0) {
+      recommendations.push({
+        key: "reef-master",
+        title: "REEF NETWORK MASTERED",
+        reason: "Campaign objectives are complete. Replay a sector to pursue a stronger personal best.",
+        actionLabel: "OPEN LEVELS",
+        actionData: "open-level-select",
+      });
+    }
+    elements.recommendationCards.replaceChildren(
+      ...recommendations.map((item) =>
+        createIntelligenceCard(
+          item.title,
+          item.reason,
+          item.actionLabel,
+          item.actionData,
+          item.key,
+          dismissedRecommendations,
+        ),
+      ),
+    );
+
+    const daily = game.getDailyChallenge();
+    const challengeCards = [
+      createIntelligenceCard(
+        daily.completed ? "DAILY DIVE REPLAY" : "TODAY'S DAILY CHALLENGE",
+        daily.completed
+          ? `${daily.levelName} is complete today. Replay it only if you want a better record.`
+          : `${daily.levelName}: ${daily.objective}`,
+        "OPEN DAILY DIVE",
+        "open-daily-challenge",
+        "daily-challenge",
+        dismissedChallenges,
+      ),
+    ];
+    const cooperative = game.getCooperativeDashboard();
+    if (cooperative) {
+      const challenge = cooperative.challenge;
+      if (challenge && !challenge.completed) {
+        challengeCards.push(
+          createIntelligenceCard(
+            `${challenge.title} // TEAM CHALLENGE`,
+            `Suitable for unlocked sector ${game.state.currentLevel}. ${challenge.description}`,
+            "CO-OP MODES",
+            "open-game-modes",
+            `coop-${challenge.id}`,
+            dismissedChallenges,
+          ),
+        );
+      }
+    }
+    elements.challengeSuggestionCards.replaceChildren(...challengeCards);
   }
 
   function renderLevelPerformance(level) {
