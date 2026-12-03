@@ -710,6 +710,8 @@
     discoveredObjects: [],
     discoveredClues: [],
     completedSideMissions: [],
+    dismissedRecommendations: [],
+    lastResultFeedback: "",
     cooperativeProgress: null,
     cooperativeRun: null,
     soundEnabled: true,
@@ -757,6 +759,10 @@
   let lastTidalGatesOpen = false;
   let lastSterilizationMilestone = 0;
   let nearCompletionNotified = false;
+  let mistakeStreakType = "";
+  let mistakeStreakCount = 0;
+  let shownContextualTips = new Set();
+  let slowProgressTipShown = false;
   let longDiveHintOffered = false;
   let playtimeSaveAccumulator = 0;
   let invalidFeedbackCount = 0;
@@ -1172,6 +1178,18 @@
       totalCompletionTime: 0,
       totalLowHintCompletions: 0,
       totalInvalidConnections: 0,
+      totalMistakes: 0,
+      totalPlaytime: 0,
+      totalRetries: 0,
+      consecutiveSuccesses: 0,
+      mistakesByType: {
+        charge: 0,
+        gate: 0,
+        reserve: 0,
+        limit: 0,
+        rail: 0,
+      },
+      recentChallengeIds: [],
       totalChallengesCompleted: 0,
       performanceByLevel: Object.fromEntries(
         LEVEL_CONFIGS.map((level) => [
@@ -1181,7 +1199,9 @@
             completions: 0,
             failures: 0,
             consecutiveFailures: 0,
+            consecutiveSuccesses: 0,
             totalCompletionTime: 0,
+            totalTimeSpent: 0,
             totalHintsUsed: 0,
             totalInvalidConnections: 0,
             lowHintCompletions: 0,
@@ -1702,8 +1722,12 @@
           3,
           safeCount(levelStatistics?.consecutiveFailures),
         ),
+        consecutiveSuccesses: safeCount(levelStatistics?.consecutiveSuccesses),
         totalCompletionTime: safeDuration(
           levelStatistics?.totalCompletionTime,
+        ),
+        totalTimeSpent: safeDuration(
+          levelStatistics?.totalTimeSpent,
         ),
         totalHintsUsed: safeCount(levelStatistics?.totalHintsUsed),
         totalInvalidConnections: safeCount(
@@ -1747,6 +1771,30 @@
         statistics.totalLowHintCompletions,
       ),
       totalInvalidConnections: safeCount(statistics.totalInvalidConnections),
+      totalMistakes: safeCount(
+        statistics.totalMistakes,
+        safeCount(statistics.totalInvalidConnections),
+      ),
+      totalPlaytime: safeDuration(statistics.totalPlaytime),
+      totalRetries: safeCount(
+        statistics.totalRetries,
+        Math.max(
+          0,
+          safeCount(statistics.totalAttempts) -
+            safeCount(statistics.totalLevelsCompleted, completedLevels.length),
+        ),
+      ),
+      consecutiveSuccesses: safeCount(statistics.consecutiveSuccesses),
+      mistakesByType: {
+        charge: safeCount(statistics.mistakesByType?.charge),
+        gate: safeCount(statistics.mistakesByType?.gate),
+        reserve: safeCount(statistics.mistakesByType?.reserve),
+        limit: safeCount(statistics.mistakesByType?.limit),
+        rail: safeCount(statistics.mistakesByType?.rail),
+      },
+      recentChallengeIds: Array.isArray(statistics.recentChallengeIds)
+        ? statistics.recentChallengeIds.filter((id) => typeof id === "string").slice(-6)
+        : [],
       totalChallengesCompleted: safeCount(
         statistics.totalChallengesCompleted,
       ),
@@ -2623,6 +2671,12 @@
     const levelStats =
       gameState.statistics.performanceByLevel[levelId] || {};
     let tier = Math.min(3, levelStats.consecutiveFailures || 0);
+    if (
+      (levelStats.attempts || 0) >= 2 &&
+      (levelStats.totalInvalidConnections || 0) / Math.max(1, levelStats.attempts) >= 4
+    ) {
+      tier = Math.max(tier, 1);
+    }
     const previousLevel = LEVEL_CONFIGS.find(
       (level) => level.id === levelId - 1,
     );
@@ -2948,6 +3002,11 @@
     lastTidalGatesOpen = false;
     lastSterilizationMilestone = 0;
     nearCompletionNotified = false;
+    mistakeStreakType = "";
+    mistakeStreakCount = 0;
+    shownContextualTips = new Set();
+    slowProgressTipShown = false;
+    gameState.lastResultFeedback = "";
     longDiveHintOffered = false;
     playtimeSaveAccumulator = 0;
     invalidFeedbackCount = 0;
@@ -2963,8 +3022,12 @@
     if (mode === "DAILY") {
       gameState.dailyChallenge.attempts += 1;
     } else if (mode === "CAMPAIGN") {
+      const levelStats = gameState.statistics.performanceByLevel[level.id];
+      if (levelStats.attempts > 0) {
+        gameState.statistics.totalRetries += 1;
+      }
       gameState.statistics.totalAttempts += 1;
-      gameState.statistics.performanceByLevel[level.id].attempts += 1;
+      levelStats.attempts += 1;
     } else if (mode === "COOP") {
       gameState.cooperativeProgress.totals.attempts += 1;
       saveCooperativeProgress();
@@ -3343,18 +3406,22 @@
 
     const levelStats =
       gameState.statistics.performanceByLevel[gameState.currentLevel];
+    const elapsed = Math.max(0, gameState.levelElapsedTime);
     gameState.statistics.failedAttempts += 1;
+    gameState.statistics.totalPlaytime += elapsed;
+    gameState.statistics.consecutiveSuccesses = 0;
     levelStats.failures += 1;
+    levelStats.totalTimeSpent += elapsed;
+    levelStats.consecutiveSuccesses = 0;
     levelStats.consecutiveFailures = Math.min(
       3,
       levelStats.consecutiveFailures + 1,
     );
-    gameState.statistics.totalRetries = Math.max(
-      0,
-      gameState.statistics.totalAttempts -
-        gameState.statistics.totalLevelsCompleted,
-    );
     gameState.currentAttemptRecorded = true;
+    if (levelStats.consecutiveFailures >= 2) {
+      gameState.lastResultFeedback =
+        "Each attempt refines the route. Adaptive assistance is ready between dives if enabled.";
+    }
     saveGameData();
     return true;
   }
@@ -3397,16 +3464,62 @@
     saveCooperativeProgress();
   }
 
+  function classifyMistakeKey(key) {
+    if (key.startsWith("charge-reserve")) return "reserve";
+    if (key.startsWith("charge:")) return "charge";
+    if (key.startsWith("barrier:")) return "gate";
+    if (key.startsWith("connection-limit")) return "limit";
+    return "rail";
+  }
+
+  function getContextualMistakeTip(mistakeType) {
+    switch (mistakeType) {
+      case "charge":
+        return "Tip: Match node charge colors, or route through a Filter node to bridge different charges.";
+      case "gate":
+        return "Tip: Wait until tidal gate indicators turn teal OPEN before connecting that rail.";
+      case "reserve":
+        return "Tip: Disconnect an optional rail to recover charge reserve before connecting.";
+      case "limit":
+        return "Tip: This node reached its rail limit. Disconnect an unused rail first.";
+      default:
+        return "Tip: Only nodes joined by a visible dashed rail can connect.";
+    }
+  }
+
   function recordInvalidConnection(key, type, message) {
+    const mistakeType = classifyMistakeKey(key);
     gameState.invalidConnectionsThisLevel += 1;
+    if (mistakeStreakType === mistakeType) {
+      mistakeStreakCount += 1;
+    } else {
+      mistakeStreakType = mistakeType;
+      mistakeStreakCount = 1;
+    }
+
     if (gameState.activeMode === "CAMPAIGN") {
       gameState.statistics.totalInvalidConnections += 1;
+      gameState.statistics.totalMistakes += 1;
+      gameState.statistics.mistakesByType[mistakeType] =
+        (gameState.statistics.mistakesByType[mistakeType] || 0) + 1;
       gameState.statistics.performanceByLevel[
         gameState.currentLevel
       ].totalInvalidConnections += 1;
       saveGameData();
     } else if (gameState.activeMode === "COOP") {
       recordCooperativeMistake();
+    }
+
+    if (
+      mistakeStreakCount >= 2 &&
+      !shownContextualTips.has(`mistake:${mistakeType}`)
+    ) {
+      shownContextualTips.add(`mistake:${mistakeType}`);
+      window.reefHud?.notify(
+        "contextual-tip",
+        getContextualMistakeTip(mistakeType),
+        6000,
+      );
     }
 
     const shouldNotify =
@@ -3440,8 +3553,12 @@
     gameState.statistics.totalLevelsCompleted += 1;
     gameState.statistics.totalStarsEarned += stars;
     gameState.statistics.totalCompletionTime += elapsedTime;
+    gameState.statistics.totalPlaytime += elapsedTime;
+    gameState.statistics.consecutiveSuccesses += 1;
     levelStats.completions += 1;
     levelStats.totalCompletionTime += elapsedTime;
+    levelStats.totalTimeSpent += elapsedTime;
+    levelStats.consecutiveSuccesses += 1;
     levelStats.lowHintCompletions +=
       gameState.hintsUsedThisLevel <= 1 ? 1 : 0;
     levelStats.bestStars = Math.max(levelStats.bestStars, stars);
@@ -3465,6 +3582,42 @@
     if (performanceDifference > 0) {
       gameState.statistics.bestPerformanceByLevel[level.id] = performance;
     }
+    gameState.lastResultFeedback = buildResultFeedback(
+      level,
+      previous,
+      performance,
+    );
+  }
+
+  function buildResultFeedback(level, previous, current) {
+    const parts = [];
+    if (previous) {
+      if (current.stars > previous.stars) {
+        parts.push(
+          `Rating improved from ${previous.stars} to ${current.stars} stars!`,
+        );
+      } else if (current.score > previous.score) {
+        parts.push(
+          `New personal best on ${level.name} (+${current.score - previous.score} pts)!`,
+        );
+      } else {
+        parts.push(
+          `Sector replayed. Personal best (${previous.score} pts · ${previous.stars}★) preserved.`,
+        );
+      }
+    } else {
+      parts.push(`${level.name} restored on your first recorded clear.`);
+    }
+
+    const remainingDiscoveries =
+      DISCOVERY_IDS.size - gameState.discoveredObjects.length;
+    if (
+      remainingDiscoveries === 1 &&
+      !gameState.achievements.includes("reef-archivist")
+    ) {
+      parts.push("1 discovery away from Reef Archivist.");
+    }
+    return parts.join(" ");
   }
 
   function getPerformanceSummary() {
@@ -4032,6 +4185,19 @@
         if (gameState.timer === 0) {
           finishGame("time");
         }
+      }
+      if (
+        !slowProgressTipShown &&
+        gameState.sterilizationProgress === 0 &&
+        gameState.levelElapsedTime >=
+          (level.timerEnabled ? gameState.initialTimer * 0.65 : 55)
+      ) {
+        slowProgressTipShown = true;
+        window.reefHud?.notify(
+          "contextual-tip",
+          "Taking a moment? Press H or click HINT for the next valid rail.",
+          5200,
+        );
       }
     }
 
@@ -7285,6 +7451,272 @@
     };
   }
 
+  function getPlayerAnalytics() {
+    const statistics = gameState.statistics;
+    const summary = getPerformanceSummary();
+    const totalDiscoveries = DISCOVERY_IDS.size + CLUE_IDS.size;
+    const foundDiscoveries =
+      gameState.discoveredObjects.length + gameState.discoveredClues.length;
+    const totalMissions =
+      LEVEL_CONFIGS.length + SIDE_MISSION_IDS.size;
+    const completedMissions =
+      gameState.completedLevels.length + gameState.completedSideMissions.length;
+    const totalStarsAvailable = LEVEL_CONFIGS.length * 3;
+    const earnedBestStars = LEVEL_CONFIGS.reduce(
+      (sum, level) =>
+        sum + (statistics.bestPerformanceByLevel[level.id]?.stars || 0),
+      0,
+    );
+    const mistakeEntries = Object.entries(statistics.mistakesByType || {}).sort(
+      (a, b) => b[1] - a[1],
+    );
+    const dominantMistakeType =
+      mistakeEntries[0] && mistakeEntries[0][1] > 0 ? mistakeEntries[0][0] : null;
+    const maxTier = Math.max(
+      0,
+      ...gameState.unlockedLevels.map((id) => getAdaptiveSupportTier(id)),
+    );
+    const performanceStatus =
+      maxTier >= 2 || (summary.failedAttempts >= 3 && summary.successRate < 45)
+        ? "STRUGGLING"
+        : statistics.consecutiveSuccesses >= 2 ||
+            (gameState.completedLevels.length >= 2 && summary.successRate >= 75)
+          ? "COMFORTABLE"
+          : "STEADY";
+
+    return {
+      totalPlaytime: statistics.totalPlaytime || 0,
+      levelsCompleted: gameState.completedLevels.length,
+      totalLevels: LEVEL_CONFIGS.length,
+      totalMissionsCompleted: completedMissions,
+      totalMissions,
+      discoveriesFound: foundDiscoveries,
+      totalDiscoveries,
+      achievementsEarned: gameState.achievements.length,
+      totalAchievements: ACHIEVEMENTS.length,
+      averageCompletionTime: summary.averageCompletionTime,
+      totalRetries: statistics.totalRetries || 0,
+      totalMistakes: statistics.totalMistakes || 0,
+      dominantMistakeType,
+      successRate: summary.successRate,
+      bestStars: earnedBestStars,
+      totalStarsAvailable,
+      performanceStatus,
+      cooperative: {
+        completedLevels: gameState.cooperativeProgress.completedLevels.length,
+        achievementsEarned: gameState.cooperativeProgress.achievements.length,
+        totalAchievements: COOPERATIVE_ACHIEVEMENTS.length,
+        teamScore: gameState.cooperativeProgress.teamScore,
+      },
+    };
+  }
+
+  function getLevelReplayStatus(levelId) {
+    const story = CAMPAIGN_STORY[levelId - 1];
+    if (!story) {
+      return null;
+    }
+    const best = gameState.statistics.bestPerformanceByLevel[levelId] || null;
+    const discoveryMissing = !gameState.discoveredObjects.includes(
+      story.discovery.id,
+    );
+    const clueMissing = !gameState.discoveredClues.includes(
+      story.environmentalObject.id,
+    );
+    const missingMissions = story.sideMissions.filter(
+      (m) => !gameState.completedSideMissions.includes(m.id),
+    ).length;
+    return {
+      stars: best?.stars || 0,
+      bestScore: best?.score || 0,
+      discoveryMissing,
+      clueMissing,
+      missingMissions,
+    };
+  }
+
+  function getPersonalizedRecommendations() {
+    const dismissed = new Set(gameState.dismissedRecommendations);
+    const recommendations = [];
+
+    // 1. Unlocked level with incomplete discovery or reef feature
+    for (const level of LEVEL_CONFIGS) {
+      if (!gameState.unlockedLevels.includes(level.id)) continue;
+      const status = getLevelReplayStatus(level.id);
+      if (status && (status.discoveryMissing || status.clueMissing)) {
+        recommendations.push({
+          id: `explore-${level.id}`,
+          type: "explore",
+          levelId: level.id,
+          mode: "CAMPAIGN",
+          title: `Explore Sector ${String(level.id).padStart(2, "0")} (${level.name})`,
+          reason: status.discoveryMissing
+            ? "A primary reef discovery is still unlogged here."
+            : "An environmental reef feature can be inspected here.",
+          actionLabel: "DIVE SECTOR",
+        });
+        break;
+      }
+    }
+
+    // 2. Completed level with < 3 stars
+    for (const levelId of gameState.completedLevels) {
+      const best = gameState.statistics.bestPerformanceByLevel[levelId];
+      const level = LEVEL_CONFIGS.find((l) => l.id === levelId);
+      if (level && (!best || best.stars < 3)) {
+        recommendations.push({
+          id: `stars-${levelId}`,
+          type: "replay-stars",
+          levelId,
+          mode: "CAMPAIGN",
+          title: `Improve ${level.name} (${best?.stars || 0}/3 ★)`,
+          reason:
+            "Replay with 0 hints and exact rails to earn a 3-star rating without risking your best score.",
+          actionLabel: "REPLAY",
+        });
+        break;
+      }
+    }
+
+    // 3. Incomplete optional side mission on unlocked level
+    for (const level of LEVEL_CONFIGS) {
+      if (!gameState.unlockedLevels.includes(level.id)) continue;
+      const story = CAMPAIGN_STORY[level.id - 1];
+      const openMission = story?.sideMissions.find(
+        (m) => !gameState.completedSideMissions.includes(m.id),
+      );
+      if (openMission) {
+        recommendations.push({
+          id: `mission-${openMission.id}`,
+          type: "side-mission",
+          levelId: level.id,
+          mode: "CAMPAIGN",
+          title: `${openMission.title} (+${openMission.reward} pts)`,
+          reason: `Optional mission available in ${level.name}: ${openMission.description}`,
+          actionLabel: "ATTEMPT",
+        });
+        break;
+      }
+    }
+
+    // 4. Practice struggling mechanic
+    const highestUnlocked = Math.max(1, ...gameState.unlockedLevels);
+    const highestStats = gameState.statistics.performanceByLevel[highestUnlocked];
+    if (highestStats && highestStats.failures >= 2) {
+      const level = LEVEL_CONFIGS.find((l) => l.id === highestUnlocked);
+      if (level) {
+        recommendations.push({
+          id: `practice-${level.id}`,
+          type: "practice",
+          levelId: level.id,
+          mode: "PRACTICE",
+          title: `Practice ${level.name}`,
+          reason:
+            "Practice mode lets you rehearse the route freely without affecting campaign statistics.",
+          actionLabel: "PRACTICE",
+        });
+      }
+    }
+
+    // 5. Cooperative challenge if available
+    const coopNext = gameState.cooperativeProgress.unlockedLevels[0] || 1;
+    const coopChallenge = getCooperativeChallenge(coopNext);
+    if (
+      coopChallenge &&
+      !gameState.cooperativeProgress.completedChallenges.includes(coopChallenge.id)
+    ) {
+      recommendations.push({
+        id: `coop-${coopChallenge.id}`,
+        type: "coop",
+        levelId: coopNext,
+        mode: "COOP",
+        title: `Co-op: ${coopChallenge.title}`,
+        reason: `Local co-op challenge in Sector 0${coopNext}: ${coopChallenge.description}`,
+        actionLabel: "PLAY CO-OP",
+      });
+    }
+
+    return recommendations
+      .filter((item) => !dismissed.has(item.id))
+      .slice(0, 3);
+  }
+
+  function dismissRecommendation(id) {
+    if (typeof id !== "string" || gameState.dismissedRecommendations.includes(id)) {
+      return false;
+    }
+    gameState.dismissedRecommendations.push(id);
+    window.reefHud?.update();
+    return true;
+  }
+
+  function getRecommendedChallenge() {
+    const daily = getDailyChallenge();
+    if (!daily.completed || !daily.challengeRewardClaimed) {
+      const level = LEVEL_CONFIGS.find((l) => l.id === daily.levelId);
+      return {
+        id: `daily:${daily.date}:${daily.challengeId}`,
+        mode: "DAILY",
+        levelId: daily.levelId,
+        title: `Daily: ${daily.challengeTitle}`,
+        difficulty: level?.difficulty || "Normal",
+        objective: daily.challengeObjective,
+        reason: "Today's UTC-seeded challenge is active and awards a one-time bonus.",
+      };
+    }
+
+    const recent = new Set(gameState.statistics.recentChallengeIds || []);
+    for (const level of LEVEL_CONFIGS) {
+      if (!gameState.unlockedLevels.includes(level.id)) continue;
+      const story = CAMPAIGN_STORY[level.id - 1];
+      const candidate = story?.sideMissions.find(
+        (m) =>
+          !gameState.completedSideMissions.includes(m.id) &&
+          !recent.has(m.id),
+      );
+      if (candidate) {
+        return {
+          id: candidate.id,
+          mode: "CAMPAIGN",
+          levelId: level.id,
+          title: candidate.title,
+          difficulty: level.difficulty,
+          objective: candidate.description,
+          reason: `Achievable in Sector 0${level.id} (${level.name}) for +${candidate.reward} score.`,
+        };
+      }
+    }
+
+    const coopLevelId = gameState.cooperativeProgress.unlockedLevels[0] || 1;
+    const coopChallenge = getCooperativeChallenge(coopLevelId);
+    const coopLevel = LEVEL_CONFIGS.find((l) => l.id === coopLevelId);
+    return {
+      id: coopChallenge.id,
+      mode: "COOP",
+      levelId: coopLevelId,
+      title: `Co-op: ${coopChallenge.title}`,
+      difficulty: coopLevel?.difficulty || "Beginner",
+      objective: coopChallenge.description,
+      reason: "Team up locally to earn co-op achievements and bonus points.",
+    };
+  }
+
+  function startRecommendedChallenge() {
+    const rec = getRecommendedChallenge();
+    if (!rec) return false;
+    if (rec.id && gameState.statistics.recentChallengeIds) {
+      gameState.statistics.recentChallengeIds = [
+        ...gameState.statistics.recentChallengeIds.filter((x) => x !== rec.id),
+        rec.id,
+      ].slice(-5);
+      saveGameData();
+    }
+    if (rec.mode === "DAILY") {
+      return startDailyChallenge();
+    }
+    return startLevel(rec.levelId, rec.mode);
+  }
+
   window.reefGame = {
     state: gameState,
     screens: SCREEN_STATES,
@@ -7351,6 +7783,12 @@
     getAdaptiveSupportTier,
     getPerformanceSummary,
     getLevelPerformance,
+    getPlayerAnalytics,
+    getLevelReplayStatus,
+    getPersonalizedRecommendations,
+    dismissRecommendation,
+    getRecommendedChallenge,
+    startRecommendedChallenge,
     generatePuzzleVariation,
     hasValidPuzzleSolution,
     getDailyChallenge,

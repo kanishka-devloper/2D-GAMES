@@ -71,6 +71,12 @@
     statDiscoveryCompletion: document.getElementById("statDiscoveryCompletion"),
     statAchievementsEarned: document.getElementById("statAchievementsEarned"),
     statCoopAchievements: document.getElementById("statCoopAchievements"),
+    analyticsBreakdown: document.getElementById("analyticsBreakdown"),
+    recommendationList: document.getElementById("recommendationList"),
+    recommendedChallengeCard: document.getElementById("recommendedChallengeCard"),
+    recommendedChallengeMeta: document.getElementById("recommendedChallengeMeta"),
+    recommendedChallengeTitle: document.getElementById("recommendedChallengeTitle"),
+    recommendedChallengeReason: document.getElementById("recommendedChallengeReason"),
     levelPerformanceCards: document.getElementById("levelPerformanceCards"),
     recommendationCards: document.getElementById("recommendationCards"),
     challengeSuggestionCards: document.getElementById("challengeSuggestionCards"),
@@ -159,6 +165,7 @@
     resultKicker: document.getElementById("missionResultKicker"),
     resultTitle: document.getElementById("missionResultTitle"),
     resultMessage: document.getElementById("missionResultMessage"),
+    resultFeedbackLine: document.getElementById("missionFeedbackLine"),
     resultStoryTransition: document.getElementById(
       "missionStoryTransition",
     ),
@@ -211,6 +218,7 @@
     "level-completion": "Level complete.",
     "level-guidance": "Follow the mission objective to complete this sector.",
     "hint-provided": "A puzzle hint is available.",
+    "contextual-tip": "Helpful dive tip available.",
     "hint-limit": "No hints remain for this dive.",
     "connection-combo": "Consecutive connection combo.",
     "barrier-warning": "Tidal gate closed. Wait for the opening.",
@@ -383,6 +391,22 @@
     arrow.setAttribute("aria-hidden", "true");
     arrow.textContent = locked ? "• • •" : "→";
     bottom.append(action, arrow);
+
+    if (mode === "CAMPAIGN" && !locked && game.getLevelReplayStatus) {
+      const replay = game.getLevelReplayStatus(level.id);
+      if (replay) {
+        const missingLogs =
+          (replay.discoveryMissing ? 1 : 0) + (replay.clueMissing ? 1 : 0);
+        const replayBadge = document.createElement("span");
+        replayBadge.className = "level-card-replay";
+        replayBadge.textContent =
+          missingLogs === 0 && replay.missingMissions === 0
+            ? "ALL LOGS & MISSIONS COMPLETE"
+            : `${replay.missingMissions} MISSION · ${missingLogs} LOG(S) OPEN`;
+        card.append(top, title, difficulty, description, objective, rating, replayBadge, bottom);
+        return card;
+      }
+    }
 
     card.append(top, title, difficulty, description, objective, rating, bottom);
     return card;
@@ -564,6 +588,106 @@
       elements.statInvalidConnections,
       statistics.totalInvalidConnections,
     );
+    const analytics = game.getPlayerAnalytics?.();
+    if (analytics) {
+      setText(elements.statTotalPlaytime, formatTime(analytics.totalPlaytime));
+      setText(elements.statTotalRetries, analytics.totalRetries);
+      if (elements.statOptionalMissions) {
+        setText(
+          elements.statOptionalMissions,
+          game.state.completedSideMissions.length,
+        );
+      }
+      if (elements.statDiscoveryCompletion) {
+        setText(
+          elements.statDiscoveryCompletion,
+          `${analytics.discoveriesFound} / ${analytics.totalDiscoveries}`,
+        );
+      }
+      if (elements.statAchievementsEarned) {
+        setText(
+          elements.statAchievementsEarned,
+          `${analytics.achievementsEarned} / ${analytics.totalAchievements}`,
+        );
+      }
+      setText(
+        elements.statCoopAchievements,
+        `${analytics.cooperative.achievementsEarned} / ${analytics.cooperative.totalAchievements}`,
+      );
+
+      if (elements.analyticsBreakdown) {
+        const bars = [
+          ["CAMPAIGN", analytics.levelsCompleted, analytics.totalLevels],
+          ["MISSIONS", analytics.totalMissionsCompleted, analytics.totalMissions],
+          ["DISCOVERIES", analytics.discoveriesFound, analytics.totalDiscoveries],
+          ["STARS", analytics.bestStars, analytics.totalStarsAvailable],
+        ];
+        elements.analyticsBreakdown.replaceChildren(
+          ...bars.map(([label, value, max]) => {
+            const pct = max > 0 ? Math.round((value / max) * 100) : 0;
+            const row = document.createElement("div");
+            row.className = "analytics-bar-row";
+            const meta = document.createElement("span");
+            meta.textContent = `${label} · ${value}/${max}`;
+            const track = document.createElement("div");
+            track.className = "analytics-bar-track";
+            const fill = document.createElement("span");
+            fill.style.width = `${pct}%`;
+            track.append(fill);
+            row.append(meta, track);
+            return row;
+          }),
+        );
+      }
+    }
+    if (elements.recommendationList && game.getPersonalizedRecommendations) {
+      const recs = game.getPersonalizedRecommendations();
+      elements.recommendationList.replaceChildren(
+        ...recs.map((rec) => {
+          const card = document.createElement("article");
+          card.className = "recommendation-card";
+          const copy = document.createElement("div");
+          const title = document.createElement("strong");
+          title.textContent = rec.title;
+          const reason = document.createElement("p");
+          reason.textContent = rec.reason;
+          copy.append(title, reason);
+          const actions = document.createElement("div");
+          actions.className = "recommendation-actions";
+          const goBtn = document.createElement("button");
+          goBtn.type = "button";
+          goBtn.className = "screen-button screen-button-primary";
+          goBtn.dataset.action = "play-recommendation";
+          goBtn.dataset.levelId = String(rec.levelId);
+          goBtn.dataset.mode = rec.mode;
+          goBtn.textContent = rec.actionLabel;
+          const dismissBtn = document.createElement("button");
+          dismissBtn.type = "button";
+          dismissBtn.className = "screen-button";
+          dismissBtn.dataset.action = "dismiss-recommendation";
+          dismissBtn.dataset.recId = rec.id;
+          dismissBtn.textContent = "DISMISS";
+          actions.append(goBtn, dismissBtn);
+          card.append(copy, actions);
+          return card;
+        }),
+      );
+    }
+    if (elements.recommendedChallengeCard && game.getRecommendedChallenge) {
+      const challenge = game.getRecommendedChallenge();
+      elements.recommendedChallengeCard.hidden = !challenge;
+      if (challenge) {
+        setText(
+          elements.recommendedChallengeMeta,
+          `SUGGESTED CHALLENGE · ${String(challenge.difficulty).toUpperCase()}`,
+        );
+        setText(elements.recommendedChallengeTitle, challenge.title);
+        setText(
+          elements.recommendedChallengeReason,
+          `${challenge.objective} ${challenge.reason}`,
+        );
+      }
+    }
     setText(
       elements.statTotalPlaytime,
       formatTime(summary.totalPlaytime),
@@ -1725,6 +1849,11 @@
           : `${level.name} complete. Sector ${String(level.id + 1).padStart(2, "0")} is now unlocked.`,
     );
     setText(elements.resultScore, Math.floor(game.state.score));
+    if (elements.resultFeedbackLine) {
+      const feedback = game.state.lastResultFeedback || "";
+      elements.resultFeedbackLine.hidden = !feedback;
+      setText(elements.resultFeedbackLine, feedback);
+    }
     setText(
       elements.resultPrimary,
       isComplete
@@ -1793,7 +1922,7 @@
     notification.className = "game-notification";
     notification.dataset.type = type;
     notification.setAttribute("role", "status");
-    if (type === "team-message") {
+    if (type === "team-message" || type === "contextual-tip") {
       const copy = document.createElement("span");
       copy.textContent = message || notificationDefaults[type];
       const dismiss = document.createElement("button");
@@ -2017,6 +2146,18 @@
         break;
       case "start-daily-challenge":
         game.startDailyChallenge();
+        break;
+      case "play-recommendation": {
+        const levelId = Number(button.dataset.levelId);
+        const mode = button.dataset.mode || "CAMPAIGN";
+        game.startLevel(levelId, mode);
+        break;
+      }
+      case "dismiss-recommendation":
+        game.dismissRecommendation?.(button.dataset.recId);
+        break;
+      case "start-recommended-challenge":
+        game.startRecommendedChallenge?.();
         break;
       case "return-menu":
         game.returnToMenu();

@@ -319,6 +319,7 @@
                 <p id="missionResultKicker" class="mission-result-kicker">DIVE REPORT</p>
                 <h2 id="missionResultTitle">MISSION COMPLETE</h2>
                 <p id="missionResultMessage" class="mission-result-message"></p>
+                <p id="missionFeedbackLine" class="mission-feedback-line" hidden></p>
                 <section id="missionStoryTransition" class="mission-story-transition" hidden>
                   <p id="missionStoryTransitionText"></p>
                   <p id="missionSideMissionSummary"></p>
@@ -854,6 +855,26 @@
                   <article class="progress-metric"><span>ACHIEVEMENTS EARNED</span><strong id="statAchievementsEarned">0</strong></article>
                   <article class="progress-metric"><span>CO-OP ACHIEVEMENTS</span><strong id="statCoopAchievements">0</strong></article>
                 </div>
+                <div id="analyticsBreakdown" class="analytics-breakdown" aria-label="Completion breakdown"></div>
+              </section>
+              <section class="recommendation-section" aria-labelledby="recommendationsTitle">
+                <div class="achievement-heading">
+                  <div>
+                    <p class="screen-eyebrow">PERSONALIZED GUIDANCE</p>
+                    <h3 id="recommendationsTitle">RECOMMENDED NEXT STEPS</h3>
+                  </div>
+                </div>
+                <div id="recommendationList" class="recommendation-grid" aria-live="polite"></div>
+                <article id="recommendedChallengeCard" class="challenge-suggestion-card" hidden>
+                  <div>
+                    <span id="recommendedChallengeMeta" class="screen-eyebrow">SUGGESTED CHALLENGE</span>
+                    <strong id="recommendedChallengeTitle"></strong>
+                    <p id="recommendedChallengeReason"></p>
+                  </div>
+                  <button class="screen-button screen-button-primary" type="button" data-action="start-recommended-challenge">
+                    START CHALLENGE
+                  </button>
+                </article>
               </section>
               <section class="level-performance" aria-labelledby="levelPerformanceTitle">
                 <div class="achievement-heading">

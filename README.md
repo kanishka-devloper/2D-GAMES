@@ -64,9 +64,11 @@ next one. Progress and preferences are saved in the browser.
   vertical-flip, or rotated layouts, a rotating bonus objective, and a one-time
   daily reward. It does not change campaign progression.
 - Persistent campaign statistics for attempts, completions, successful
-  connections, failures, hints, stars, average clear time, success rate, and
-  per-level best performance. Daily challenge completions and bonus rewards
-  are tracked separately.
+  connections, failures, hints, stars, average clear time, success rate,
+  total playtime, retries, mistake breakdowns, and per-level best performance.
+  Daily challenge completions and bonus rewards are tracked separately.
+- Personalized recommendations, suggested challenges, dismissible contextual
+  tips, and replay progress indicators on the Progress and Level Select screens.
 - Seeded layout variations validated against level connection, charge,
   reserve, and route requirements before use.
 - Responsive 1280×720 logical canvas scaling.

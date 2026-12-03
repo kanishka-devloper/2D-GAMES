@@ -2897,6 +2897,109 @@ input:focus-visible,
   color: #84b5bd !important;
 }
 
+.analytics-breakdown {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.analytics-bar-row {
+  display: grid;
+  gap: 4px;
+  padding: 8px 10px;
+  border: 1px solid rgba(88, 208, 218, 0.18);
+  border-radius: 8px;
+  background: rgba(5, 24, 43, 0.65);
+}
+
+.analytics-bar-row span {
+  color: #bfe8ee;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.analytics-bar-track {
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(16, 56, 78, 0.7);
+  overflow: hidden;
+}
+
+.analytics-bar-track > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #43d9e6, #8f9eff);
+}
+
+.recommendation-section {
+  display: grid;
+  gap: 9px;
+}
+
+.recommendation-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 8px;
+}
+
+.recommendation-card,
+.challenge-suggestion-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid rgba(88, 208, 218, 0.24);
+  border-radius: 8px;
+  background: rgba(5, 26, 48, 0.78);
+}
+
+.challenge-suggestion-card {
+  flex-direction: row;
+  align-items: center;
+}
+
+.recommendation-card strong,
+.challenge-suggestion-card strong {
+  color: #dcffff;
+  font-size: 10px;
+  letter-spacing: 0.05em;
+}
+
+.recommendation-card p,
+.challenge-suggestion-card p {
+  margin: 4px 0 0;
+  color: #9dc8d1;
+  font-size: 8px;
+  line-height: 1.4;
+}
+
+.recommendation-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.level-card-replay {
+  position: relative;
+  z-index: 1;
+  margin-top: 6px;
+  color: #8be6dd;
+  font-size: 7.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.mission-feedback-line {
+  margin: 4px 0 0;
+  color: #8fffe8;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
 .achievement-heading {
   display: flex;
   align-items: center;
