@@ -1903,7 +1903,7 @@
         achievements: [...achievements],
         bestScore:
           Number.isFinite(saved.bestScore) && saved.bestScore >= 0
-            ? Math.floor(saved.bestScore)
+            ? Math.min(1000000000, Math.floor(saved.bestScore))
             : 0,
         soundEnabled:
           typeof saved.soundEnabled === "boolean" ? saved.soundEnabled : true,
@@ -7723,6 +7723,8 @@
     levels: LEVEL_CONFIGS,
     achievements: ACHIEVEMENTS,
     initGame,
+    readSaveData,
+    readCooperativeProgress,
     startLevel,
     continueStory,
     cancelStoryIntro,
