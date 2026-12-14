@@ -203,9 +203,24 @@ Expected URL for this repository, **not yet verified as live**:
 
 No deployment was initiated as part of this preparation.
 
+## Automated regression tests
+
+A zero-dependency regression suite in `tests/regression.js` verifies puzzle
+solvability, five-level campaign progression, all three difficulty modes,
+discoveries/clues, achievements, and corrupted save-data recovery:
+
+```sh
+/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc tests/regression.js
+```
+
+## Browser requirements
+
+Requires a modern desktop or mobile browser with HTML5 Canvas 2D, ES2020
+JavaScript, `localStorage`, and Web Audio API support (Chrome, Edge, Firefox,
+or Safari).
+
 ## Future improvements
 
-- Add focused automated regression tests for progression and level objectives.
 - Add optional, properly licensed authored music or field recordings if
   desired.
 - Extend keyboard-only gameplay beyond node selection and pause controls.
