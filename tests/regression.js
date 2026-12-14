@@ -255,4 +255,23 @@ for (const mode of ["EASY", "NORMAL", "HARD"]) {
   }
 }
 
+// 4. Save-data validation and corrupted-storage recovery
+localStorage.setItem("bioluminescentReefSave", "{bad-json");
+const recovered = g.readSaveData();
+assert(recovered.unlockedLevels.length === 1 && recovered.unlockedLevels[0] === 1, "Corrupted JSON recovers to Level 1");
+localStorage.setItem("bioluminescentReefSave", JSON.stringify({
+  completedLevels: [1, 99],
+  bestScore: 999999999999,
+  achievements: ["fake-ach", "reef-explorer"],
+  discoveredClues: ["fake-clue", "nursery-coral"],
+}));
+const clamped = g.readSaveData();
+assert(clamped.bestScore === 1000000000, "Out-of-range bestScore is clamped");
+assert(!clamped.achievements.includes("fake-ach") && clamped.achievements.includes("reef-explorer"), "Unknown achievements filtered");
+assert(!clamped.discoveredClues.includes("fake-clue") && clamped.discoveredClues.includes("nursery-coral"), "Unknown clues filtered");
+
+localStorage.setItem("bioluminescentReefCoopSave", "null");
+const coopRecovered = g.readCooperativeProgress();
+assert(coopRecovered.unlockedLevels[0] === 1, "Corrupted co-op save recovers safely");
+
 print("REGRESSION SUITE PASSED!");
