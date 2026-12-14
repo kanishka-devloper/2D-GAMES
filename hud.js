@@ -244,6 +244,7 @@
   let dailyPresentationSignature = "";
   let journalResumesDive = false;
   let teamDashboardResumesDive = false;
+  let lastDialogTrigger = null;
   let teamAchievementSignature = "";
   let previousMenuScreen = game.screens.MAIN_MENU;
   const dismissedRecommendations = new Set();
@@ -1619,6 +1620,10 @@
       return;
     }
 
+    lastDialogTrigger =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
     journalResumesDive =
       game.state.currentScreen === game.screens.PLAYING && game.pauseGame();
     updateJournal();
@@ -1993,6 +1998,10 @@
     teamDashboardResumesDive =
       game.state.currentScreen === game.screens.PLAYING &&
       game.pauseGame();
+    lastDialogTrigger =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
     elements.teamDashboardDialog.showModal();
     update();
   }
@@ -2219,22 +2228,32 @@
   });
 
   elements.journalDialog.addEventListener("close", () => {
-    if (journalResumesDive && game.state.currentScreen === game.screens.PAUSED) {
+    const resumed =
+      journalResumesDive && game.state.currentScreen === game.screens.PAUSED;
+    if (resumed) {
       game.resumeGame();
     }
     journalResumesDive = false;
     update();
+    if (!resumed && lastDialogTrigger?.isConnected) {
+      lastDialogTrigger.focus({ preventScroll: true });
+    }
+    lastDialogTrigger = null;
   });
 
   elements.teamDashboardDialog.addEventListener("close", () => {
-    if (
+    const resumed =
       teamDashboardResumesDive &&
-      game.state.currentScreen === game.screens.PAUSED
-    ) {
+      game.state.currentScreen === game.screens.PAUSED;
+    if (resumed) {
       game.resumeGame();
     }
     teamDashboardResumesDive = false;
     update();
+    if (!resumed && lastDialogTrigger?.isConnected) {
+      lastDialogTrigger.focus({ preventScroll: true });
+    }
+    lastDialogTrigger = null;
   });
 
   elements.notifications.addEventListener("click", (event) => {
